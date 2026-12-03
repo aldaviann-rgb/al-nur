@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#030806">
 <title>Al-Nur</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Al-Nur">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=VT323&display=swap" rel="stylesheet">
 <style>
@@ -246,6 +251,46 @@
   .live-msg .meta .live-tag { color: var(--amber); font-weight: 700; }
   .live-toggle { font: 700 11px var(--mono); letter-spacing: .04em; width: auto; padding: 0 9px; height: 42px; }
   .live-toggle[aria-pressed="false"] { color: var(--soft); border-color: var(--line); }
+  /* ---------- "Turn on notifications" bar ---------- */
+  .notify-bar {
+    max-width: 880px; margin: 0 auto 8px; display: flex; align-items: center; gap: 10px;
+    padding: 8px 8px 8px 12px; border: 1px dashed var(--amber); border-radius: 8px;
+    color: var(--amber); font-size: 12.5px; background: rgba(20, 14, 2, .85);
+  }
+  .notify-bar span { flex: 1; }
+  .notify-bar button {
+    flex: none; background: var(--amber); color: #1a1200; border: 0; border-radius: 6px;
+    padding: 8px 12px; font: 800 12px var(--mono); cursor: pointer; text-transform: uppercase; letter-spacing: .04em;
+  }
+
+  /* ---------- Emoji picker ---------- */
+  .emoji-panel {
+    max-width: 880px; margin: 0 auto 8px; background: rgba(2, 10, 6, .97);
+    border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 0 20px rgba(57, 255, 138, .15);
+    overflow: hidden;
+  }
+  .emoji-tabs { display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+  .emoji-tabs button {
+    flex: none; all: unset; cursor: pointer; font-size: 20px; line-height: 1; padding: 7px 9px; border-radius: 6px;
+  }
+  .emoji-tabs button[aria-selected="true"] { background: var(--green-faint); box-shadow: inset 0 -2px 0 var(--green); }
+  .emoji-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+    height: 210px; overflow-y: auto; padding: 6px; overscroll-behavior: contain;
+  }
+  .emoji-grid button {
+    all: unset; cursor: pointer; font-size: 26px; line-height: 1; height: 44px;
+    display: grid; place-items: center; border-radius: 6px;
+  }
+  .emoji-grid button:hover, .emoji-grid button:focus-visible { background: var(--green-faint); }
+  .emoji-empty { grid-column: 1 / -1; color: var(--soft); font-size: 12.5px; padding: 18px 6px; text-align: center; }
+  .emoji-btn[aria-expanded="true"] { background: var(--green-faint); }
+  /* Messages that are only 1–3 emoji show large */
+  .bubble.jumbo { font-size: 40px; line-height: 1.15; padding: 4px 10px; background: transparent; border-color: transparent; box-shadow: none; }
+  .bubble.jumbo::before { content: none; }
+  .mine .bubble.jumbo { background: transparent; border-color: transparent; box-shadow: none; }
+  .copyright { max-width: 880px; margin: 8px auto 0; font-size: 11px; color: #4f8a68; text-align: center; letter-spacing: .03em; }
+  .center-card .copyright { margin-top: 16px; }
   .notice { max-width: 880px; margin: 8px auto 0; font-size: 12.5px; color: var(--amber); text-align: center; }
   .notice:empty { display: none; }
 </style>
@@ -324,6 +369,7 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
         Authenticate with Google
       </button>
+      <div class="copyright">© <span class="year">2026</span> Al-Nur. All rights reserved.</div>
     </div>
 
     <!-- Shown when someone else signs in -->
@@ -351,8 +397,19 @@
 </main>
 
 <footer class="gutter" id="composerBar" hidden>
+  <div class="notify-bar" id="notifyBar" hidden>
+    <span id="notifyText">Turn on notifications to know when ALIF messages you.</span>
+    <button type="button" id="notifyBtn">Turn on</button>
+  </div>
+  <div class="emoji-panel" id="emojiPanel" hidden>
+    <div class="emoji-tabs" id="emojiTabs" role="tablist"></div>
+    <div class="emoji-grid" id="emojiGrid"></div>
+  </div>
   <form class="composer" id="composer" autocomplete="off">
     <span class="prompt" id="prompt">&gt;</span>
+    <button class="icon-btn ghost emoji-btn" id="emojiBtn" type="button" aria-label="Emoji" aria-expanded="false" title="Emoji">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.9 1.4 2.1 2 3.5 2s2.6-.6 3.5-2"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="3"/></svg>
+    </button>
     <textarea id="input" rows="1" placeholder="type message…" aria-label="Message"></textarea>
 
     <!-- Recording state -->
@@ -374,6 +431,7 @@
     </button>
   </form>
   <div class="notice" id="notice"></div>
+  <div class="copyright">© <span class="year">2026</span> Al-Nur. All rights reserved.</div>
 </footer>
 
 <script type="module">
@@ -398,6 +456,11 @@ const ALLOWED_EMAILS = [
 const MAX_VOICE_SECONDS = 60;     // keep in sync with firestore.rules
 const MAX_VOICE_CHARS = 950000;   // Firestore documents are limited to 1 MB
 
+// Only these accounts hear a sound when a new message arrives.
+const NOTIFY_SOUND_FOR = [
+  "alifauliaaa123@gmail.com"
+];
+
 // =====================================================================
 // 2) FIREBASE SETUP
 // =====================================================================
@@ -418,6 +481,7 @@ const db = getFirestore(app);
 // 4) DOM HELPERS
 // =====================================================================
 const $ = (id) => document.getElementById(id);
+document.querySelectorAll(".year").forEach((el) => { el.textContent = new Date().getFullYear(); });
 const stream = $("stream"), scroller = $("scroller"), input = $("input");
 const sendBtn = $("sendBtn"), micBtn = $("micBtn"), statusEl = $("status"), noticeEl = $("notice");
 
@@ -540,6 +604,8 @@ onAuthStateChanged(auth, (user) => {
 
   setAvatar($("avatarMe"), user.displayName, user.photoURL);
   $("composerBar").hidden = false;
+  refreshNotifyBar();
+  clearNotifications();
   statusEl.textContent = "[ loading history… ]";
   startListening();
 });
@@ -563,6 +629,13 @@ function startListening() {
   // Last 300 messages, oldest first (voice notes are heavier than text).
   const q = query(collection(db, "messages"), orderBy("createdAt"), limitToLast(300));
   unsubscribers.push(onSnapshot(q, (snap) => {
+    // Play the notification sound for a new incoming message (not on first load).
+    if (!firstRender) {
+      const incoming = snap.docChanges().some((c) =>
+        c.type === "added" && !c.doc.metadata.hasPendingWrites && c.doc.data().uid !== me.uid
+      );
+      if (incoming && document.visibilityState === "hidden") notifyInBackground();
+    }
     messages = snap.docs.map((d) => {
       const data = d.data({ serverTimestamps: "estimate" });
       return {
@@ -742,7 +815,7 @@ function renderMessages() {
             <span class="voice-time" data-vtime="${id}">${clock(m.duration)}</span>
           </div>${heartBadge}</div>`;
     } else {
-      body = `<div class="bubble" title="Double-tap to send <3">${escapeHtml(m.text)}${heartBadge}</div>`;
+      body = `<div class="bubble${isJumbo(m.text) ? " jumbo" : ""}" title="Double-tap to send <3">${escapeHtml(m.text)}${heartBadge}</div>`;
     }
 
     html += `
@@ -843,6 +916,8 @@ function setRecordingUi(on) {
   const hasText = !!input.value.trim();
   input.hidden = on;
   $("prompt").hidden = on;
+  $("emojiBtn").hidden = on;
+  if (on) closeEmoji();
   $("recBar").hidden = !on;
   $("recCancelBtn").hidden = !on;
   micBtn.hidden = on || hasText;
@@ -938,6 +1013,230 @@ micBtn.addEventListener("click", startRecording);
 $("recCancelBtn").addEventListener("click", cancelRecording);
 
 // =====================================================================
+// NOTIFICATION SOUND (only for accounts in NOTIFY_SOUND_FOR)
+// =====================================================================
+let audioCtx = null;
+
+// Browsers only allow sound after the user has tapped the page once.
+function unlockAudio() {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    audioCtx = new Ctx();
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+}
+["pointerdown", "keydown", "touchstart"].forEach((ev) =>
+  document.addEventListener(ev, unlockAudio, { passive: true })
+);
+
+function playNotifySound() {
+  if (!me || !NOTIFY_SOUND_FOR.includes((me.email || "").toLowerCase())) return;
+  unlockAudio();
+  if (!audioCtx || audioCtx.state !== "running") return;
+  // Keyboard typing: a short burst of key clicks.
+  playTypingSound(audioCtx, audioCtx.currentTime + 0.05);
+}
+
+// A quick run of mechanical-keyboard clicks (about one second).
+function playTypingSound(ctx, start) {
+  // White-noise buffer shared by every click.
+  const len = Math.floor(ctx.sampleRate * 0.05);
+  const noise = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+  let t = start;
+  for (let i = 0; i < 11; i++) {
+    keyClick(ctx, noise, t, 0.8 + Math.random() * 0.4, i === 10);
+    // Human-like rhythm: mostly quick, with a short pause in the middle.
+    t += i === 4 ? 0.2 : 0.06 + Math.random() * 0.07;
+  }
+}
+
+function keyClick(ctx, noise, t, strength, isSpace) {
+  // The bright "tick" of the key switch.
+  const src = ctx.createBufferSource();
+  src.buffer = noise;
+  const click = ctx.createBiquadFilter();
+  click.type = "bandpass";
+  click.frequency.value = isSpace ? 1400 : 2600 + Math.random() * 1600;
+  click.Q.value = 1.4;
+  const clickGain = ctx.createGain();
+  clickGain.gain.setValueAtTime(0.0001, t);
+  clickGain.gain.exponentialRampToValueAtTime(0.9 * strength, t + 0.002);
+  clickGain.gain.exponentialRampToValueAtTime(0.0001, t + (isSpace ? 0.06 : 0.035));
+  src.connect(click).connect(clickGain).connect(ctx.destination);
+  src.start(t);
+  src.stop(t + 0.07);
+
+  // The low "thock" of the key hitting the bottom.
+  const body = ctx.createOscillator();
+  body.type = "triangle";
+  body.frequency.setValueAtTime(isSpace ? 140 : 220 + Math.random() * 60, t);
+  body.frequency.exponentialRampToValueAtTime(90, t + 0.04);
+  const bodyGain = ctx.createGain();
+  bodyGain.gain.setValueAtTime(0.0001, t);
+  bodyGain.gain.exponentialRampToValueAtTime(0.5 * strength, t + 0.003);
+  bodyGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  body.connect(bodyGain).connect(ctx.destination);
+  body.start(t);
+  body.stop(t + 0.06);
+}
+
+// =====================================================================
+// BROWSER NOTIFICATIONS (only for NOTIFY_SOUND_FOR, only when the web is not being viewed)
+// =====================================================================
+const NOTIFY_TAG = "alnur-new-message";
+const baseTitle = document.title;
+let swReg = null;
+
+const isNotifyUser = () => !!me && NOTIFY_SOUND_FOR.includes((me.email || "").toLowerCase());
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { scope: "./" })
+    .then((reg) => { swReg = reg; })
+    .catch(() => {});
+}
+
+// Show the "Turn on" bar for the notified account until permission is granted.
+function refreshNotifyBar() {
+  const bar = $("notifyBar");
+  if (!isNotifyUser() || !("Notification" in window)) {
+    bar.hidden = true;
+    if (isNotifyUser() && !("Notification" in window)) {
+      bar.hidden = false;
+      $("notifyText").textContent = "On iPhone: Share → Add to Home Screen, then open Al-Nur from the home screen to turn on notifications.";
+      $("notifyBtn").hidden = true;
+    }
+    return;
+  }
+  if (Notification.permission === "granted") { bar.hidden = true; return; }
+  bar.hidden = false;
+  $("notifyBtn").hidden = Notification.permission === "denied";
+  $("notifyText").textContent = Notification.permission === "denied"
+    ? "Notifications are blocked. Allow them in the browser's site settings for this page."
+    : "Turn on notifications to know when ALIF messages you.";
+}
+
+$("notifyBtn").addEventListener("click", async () => {
+  try { await Notification.requestPermission(); } catch (_) {}
+  refreshNotifyBar();
+  if (Notification.permission === "granted") showSystemNotification(true);
+});
+
+async function showSystemNotification(isTest = false) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const options = {
+    body: isTest ? "Notifications are on." : "",
+    icon: "icon-192.png",
+    badge: "icon-192.png",
+    tag: NOTIFY_TAG,
+    renotify: true,
+    requireInteraction: !isTest,     // stays until it is tapped
+    data: { url: location.href.split("#")[0] }
+  };
+  try {
+    const reg = swReg || await navigator.serviceWorker.ready;
+    await reg.showNotification("ALIF", options);
+  } catch (_) {
+    try { new Notification("ALIF", options); } catch (__) {}
+  }
+}
+
+// Called when a new message arrives while the web is hidden or in the background.
+function notifyInBackground() {
+  if (!isNotifyUser()) return;
+  playNotifySound();
+  showSystemNotification();
+  document.title = "🐱 ALIF";
+}
+
+// Opening the web clears the notification and the tab title.
+async function clearNotifications() {
+  document.title = baseTitle;
+  try {
+    const reg = swReg || (await navigator.serviceWorker?.getRegistration());
+    const list = reg ? await reg.getNotifications({ tag: NOTIFY_TAG }) : [];
+    list.forEach((n) => n.close());
+  } catch (_) {}
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") clearNotifications();
+});
+
+// =====================================================================
+// EMOJI PICKER
+// =====================================================================
+const EMOJI = {
+  "🕘": [],   // recently used, filled from localStorage
+  "😊": "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😙 😋 😛 😜 🤪 😝 🤗 🤭 🤫 🤔 😐 😑 😶 😏 😒 🙄 😬 😌 😔 😪 😴 😷 🤒 🥵 🥶 🥴 😵 🤯 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 🥹 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 🤡 👻 👽 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾",
+  "❤️": "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❤️‍🔥 ❤️‍🩹 💕 💞 💓 💗 💖 💘 💝 💟 💌 💋 😘 🥰 😍 💑 💏 👩‍❤️‍👨 🌹 🌷 💐 🫶 🤟 💯 ✨ 🔥",
+  "👍": "👋 🤚 ✋ 🖐️ 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 🫶 👐 🤲 🙏 💪 🤝 ✍️ 💅 🤳",
+  "🍜": "🍎 🍊 🍋 🍌 🍉 🍇 🍓 🥭 🍍 🥥 🥑 🌶️ 🌽 🥕 🍞 🧀 🍳 🍗 🍖 🍔 🍟 🍕 🌭 🥪 🌮 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🍤 🍙 🍚 🍢 🍡 🍧 🍨 🍦 🍰 🎂 🧁 🍩 🍪 🍫 🍬 🍭 ☕ 🍵 🧋 🥤 🧃",
+  "🐱": "🐱 🐈 🐈‍⬛ 🐶 🐕 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦉 🦋 🐝 🐞 🐢 🐍 🐙 🐠 🐬 🐳 🦈 🌸 🌼 🌻 🍀 🌙 ⭐ 🌈 ☀️ ⛅ 🌧️ ⚡ ❄️",
+  "🎉": "🎉 🎊 🎈 🎁 🎀 🎂 🕯️ 🪔 🌙 ⭐ 🤲 🕌 📿 🏠 🚗 🏍️ ✈️ 🏖️ 🎮 🎧 🎵 🎶 📱 💻 📷 🛒 💰 💸 🧧 ⏰ 📍 ✅ ❌ ⚠️ 💤 💬 💭 👀 🙈 🙉 🙊"
+};
+const EMOJI_NAMES = { "🕘": "Recent", "😊": "Smileys", "❤️": "Love", "👍": "Hands", "🍜": "Food", "🐱": "Animals & nature", "🎉": "Celebrate & things" };
+let recentEmoji = [];
+try { recentEmoji = JSON.parse(localStorage.getItem("alnur-emoji") || "[]").slice(0, 32); } catch (_) {}
+let emojiTab = recentEmoji.length ? "🕘" : "😊";
+
+function isJumbo(text) {
+  const t = text.trim();
+  if (!t || t.length > 24) return false;
+  if (!/^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f|\u20e3|\s)+$/u.test(t)) return false;
+  const count = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(t)].filter((x) => x.segment.trim()).length;
+  return count >= 1 && count <= 3;
+}
+
+function renderEmojiTabs() {
+  $("emojiTabs").innerHTML = Object.keys(EMOJI).map((k) =>
+    `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === emojiTab}" title="${EMOJI_NAMES[k]}">${k}</button>`
+  ).join("");
+}
+function renderEmojiGrid() {
+  const list = emojiTab === "🕘" ? recentEmoji : EMOJI[emojiTab].split(" ");
+  $("emojiGrid").innerHTML = list.length
+    ? list.map((e) => `<button type="button" data-emoji="${e}" aria-label="${e}">${e}</button>`).join("")
+    : '<div class="emoji-empty">No recent emoji yet. Pick one from the other tabs.</div>';
+  $("emojiGrid").scrollTop = 0;
+}
+function openEmoji() {
+  renderEmojiTabs(); renderEmojiGrid();
+  $("emojiPanel").hidden = false;
+  $("emojiBtn").setAttribute("aria-expanded", "true");
+  const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
+  if (nearBottom) requestAnimationFrame(() => { scroller.scrollTop = scroller.scrollHeight; });
+}
+function closeEmoji() {
+  $("emojiPanel").hidden = true;
+  $("emojiBtn").setAttribute("aria-expanded", "false");
+}
+$("emojiBtn").addEventListener("click", () => ($("emojiPanel").hidden ? openEmoji() : closeEmoji()));
+$("emojiTabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tab]");
+  if (!b) return;
+  emojiTab = b.dataset.tab;
+  renderEmojiTabs(); renderEmojiGrid();
+});
+$("emojiGrid").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-emoji]");
+  if (!b) return;
+  const emoji = b.dataset.emoji;
+  // Insert at the cursor without opening the phone keyboard.
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  input.setRangeText(emoji, start, end, "end");
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  recentEmoji = [emoji, ...recentEmoji.filter((x) => x !== emoji)].slice(0, 32);
+  try { localStorage.setItem("alnur-emoji", JSON.stringify(recentEmoji)); } catch (_) {}
+});
+// Close the picker when tapping in the chat area.
+scroller.addEventListener("click", closeEmoji);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeEmoji(); });
+
+// =====================================================================
 // 12) ACTIONS: send, heart, delete, typing
 // =====================================================================
 function autoGrow() {
@@ -1025,7 +1324,7 @@ $("composer").addEventListener("submit", async (e) => {
   if (!text || !me) return;
   if (text.length > 4000) { setNotice("message too long (max 4000 characters)."); return; }
 
-  input.value = ""; autoGrow();
+  input.value = ""; autoGrow(); closeEmoji();
   sendBtn.hidden = true; micBtn.hidden = false; setNotice("");
   clearTimeout(typingStopTimer); stopTyping();
 
