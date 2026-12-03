@@ -13,27 +13,42 @@ service cloud.firestore {
         ];
     }
 
+    // A text message: 1 to 4000 characters, no audio.
+    function isTextMessage(d) {
+      return d.text is string
+        && d.text.size() > 0
+        && d.text.size() <= 4000
+        && !d.keys().hasAny(['audio', 'type', 'duration']);
+    }
+
+    // A voice note: up to 60 seconds and under 1 MB.
+    function isVoiceMessage(d) {
+      return d.type == 'voice'
+        && d.audio is string
+        && d.audio.size() > 0
+        && d.audio.size() <= 950000
+        && d.duration is number
+        && d.duration > 0
+        && d.duration <= 61
+        && !d.keys().hasAny(['text']);
+    }
+
     // ---------- Messages ----------
     match /messages/{messageId} {
       allow read: if isCouple();
 
-      // A new message must belong to the sender and have a valid shape.
       allow create: if isCouple()
-        && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'text', 'createdAt', 'hearts'])
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'text', 'type', 'audio', 'duration', 'createdAt', 'hearts'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.text is string
-        && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 4000
         && request.resource.data.createdAt == request.time
-        && request.resource.data.hearts == [];
+        && request.resource.data.hearts == []
+        && (isTextMessage(request.resource.data) || isVoiceMessage(request.resource.data));
 
-      // The only allowed edit is adding or removing hearts.
       allow update: if isCouple()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts'])
         && request.resource.data.hearts is list
         && request.resource.data.hearts.size() <= 2;
 
-      // You can only delete your own messages.
       allow delete: if isCouple() && resource.data.uid == request.auth.uid;
     }
 
@@ -46,10 +61,14 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
     }
 
-    // ---------- "Is typing…" indicator ----------
+    // ---------- Typing indicator + LIVE draft ----------
     match /typing/{userId} {
       allow read: if isCouple();
-      allow write: if isCouple() && request.auth.uid == userId;
+      allow write: if isCouple()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['at', 'draft'])
+        && request.resource.data.get('draft', '') is string
+        && request.resource.data.get('draft', '').size() <= 4000;
     }
 
     // Everything else is closed.

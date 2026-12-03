@@ -235,6 +235,17 @@
   @media (prefers-reduced-motion: no-preference) { .rec-dot { animation: blink 1s steps(1) infinite; } }
   .rec-time { color: var(--ink); }
   .rec-limit { color: var(--soft); font-weight: 400; font-size: 12px; }
+  /* Live preview of what the partner is typing */
+  .live-msg { align-self: flex-start; max-width: min(84%, 560px); margin-top: 4px; }
+  .live-msg .bubble {
+    cursor: default; border-style: dashed; border-left-style: solid;
+    background: rgba(4, 14, 10, .75); color: #a9eefc;
+  }
+  .live-msg .live-cursor { display: inline-block; width: .5em; height: 1em; background: var(--cyan); vertical-align: -.15em; margin-left: 2px; }
+  @media (prefers-reduced-motion: no-preference) { .live-msg .live-cursor { animation: blink 1s steps(1) infinite; } }
+  .live-msg .meta .live-tag { color: var(--amber); font-weight: 700; }
+  .live-toggle { font: 700 11px var(--mono); letter-spacing: .04em; width: auto; padding: 0 9px; height: 42px; }
+  .live-toggle[aria-pressed="false"] { color: var(--soft); border-color: var(--line); }
   .notice { max-width: 880px; margin: 8px auto 0; font-size: 12.5px; color: var(--amber); text-align: center; }
   .notice:empty { display: none; }
 </style>
@@ -330,6 +341,12 @@
       <div>Link established. No transmissions yet.<br>Type a message or tap the mic to record a voice note. It appears instantly on both devices.</div>
     </div>
 
+    <!-- Partner's live draft, kept as the last item of the stream -->
+    <div class="live-msg" id="liveMsg" hidden>
+      <div class="bubble"><span id="liveText"></span><span class="live-cursor"></span></div>
+      <div class="meta"><span class="who" id="liveWho">partner</span><span class="live-tag">typing live…</span></div>
+    </div>
+
   </div>
 </main>
 
@@ -345,6 +362,8 @@
     <button class="icon-btn ghost danger" id="recCancelBtn" type="button" aria-label="Cancel recording" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
+
+    <button class="icon-btn ghost live-toggle" id="liveBtn" type="button" aria-pressed="true" title="Show what I type to my partner before I send it">LIVE</button>
 
     <!-- Mic shows when the box is empty; Send shows when there is text or while recording -->
     <button class="icon-btn ghost" id="micBtn" type="button" aria-label="Record voice message">
@@ -458,7 +477,7 @@ function playBoot() {
 // =====================================================================
 let me = null;
 let messages = [];        // [{id, uid, name, photo, type, text, audio, duration, createdAt, hearts, pending}]
-let typingDocs = {};      // { uid: Date }
+let typingDocs = {};      // { uid: { at: Date|null, draft: string } }
 let readMarks = {};       // { uid: Date } — when each person last read the chat
 let readWriteInFlight = false;
 let seenIds = new Set();
@@ -485,7 +504,7 @@ $("signInBtn").addEventListener("click", async () => {
 
 const doSignOut = async () => {
   cancelRecording();
-  try { if (me) await setDoc(doc(db, "typing", me.uid), { at: null }); } catch (_) {}
+  try { if (me) await setDoc(doc(db, "typing", me.uid), { at: null, draft: "" }); } catch (_) {}
   await signOut(auth);
 };
 $("signOutBtn").addEventListener("click", doSignOut);
@@ -583,14 +602,18 @@ function startListening() {
   unsubscribers.push(onSnapshot(collection(db, "typing"), (snap) => {
     typingDocs = {};
     snap.forEach((d) => {
-      const at = d.data({ serverTimestamps: "estimate" }).at;
-      if (at) typingDocs[d.id] = at.toDate();
+      const data = d.data({ serverTimestamps: "estimate" });
+      typingDocs[d.id] = {
+        at: data.at ? data.at.toDate() : null,
+        draft: typeof data.draft === "string" ? data.draft : ""
+      };
     });
     updateHeader();
+    renderLive();
   }, () => {}));
 }
 
-setInterval(updateHeader, 3000);
+setInterval(() => { updateHeader(); renderLive(); }, 3000);
 
 // =====================================================================
 // 8) READ RECEIPTS
@@ -638,7 +661,7 @@ function updateHeader() {
   if (partner) setAvatar($("avatarPartner"), partner.name, partner.photo);
   const handle = partner ? (partner.name.split(" ")[0] || "partner").toLowerCase() : "partner";
   const partnerTyping = Object.entries(typingDocs).some(
-    ([uid, at]) => uid !== me.uid && Date.now() - at.getTime() < 6000
+    ([uid, t]) => uid !== me.uid && t.at && Date.now() - t.at.getTime() < 6000
   );
   if (partnerTyping) {
     statusEl.textContent = "";
@@ -648,6 +671,23 @@ function updateHeader() {
   } else {
     statusEl.textContent = `[ private · 2 users${partner ? " · " + handle : ""} ]`;
   }
+}
+
+// Show the partner's unsent draft as a live "ghost" bubble at the bottom.
+function renderLive() {
+  const box = $("liveMsg");
+  if (!me) { box.hidden = true; return; }
+  const entry = Object.entries(typingDocs).find(([uid, t]) =>
+    uid !== me.uid && t.draft && t.at && Date.now() - t.at.getTime() < 5 * 60 * 1000
+  );
+  const wasNearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
+  if (!entry) { box.hidden = true; return; }
+  const partner = partnerInfo();
+  $("liveWho").textContent = partner ? (partner.name.split(" ")[0] || "partner").toLowerCase() : "partner";
+  $("liveText").textContent = entry[1].draft;
+  stream.appendChild(box);               // always the last item
+  box.hidden = false;
+  if (wasNearBottom) scroller.scrollTop = scroller.scrollHeight;
 }
 
 // A stable decorative waveform: bar heights seeded from the message id.
@@ -717,6 +757,7 @@ function renderMessages() {
 
   stream.querySelectorAll(".message, .day-divider").forEach((n) => n.remove());
   stream.insertAdjacentHTML("beforeend", html);
+  stream.appendChild($("liveMsg"));       // keep the live draft below the newest message
   messages.forEach((m) => seenIds.add(m.id));
   paintProgress();
 
@@ -904,26 +945,69 @@ function autoGrow() {
   input.style.height = Math.min(input.scrollHeight, 140) + "px";
 }
 
-let lastTypingWrite = 0;
+// LIVE mode: the partner sees what you type before you press send.
+let liveEnabled = true;
+try { liveEnabled = localStorage.getItem("alnur-live") !== "off"; } catch (_) {}
+const liveBtn = $("liveBtn");
+function paintLiveBtn() {
+  liveBtn.setAttribute("aria-pressed", String(liveEnabled));
+  liveBtn.textContent = liveEnabled ? "LIVE" : "OFF";
+}
+paintLiveBtn();
+liveBtn.addEventListener("click", () => {
+  liveEnabled = !liveEnabled;
+  try { localStorage.setItem("alnur-live", liveEnabled ? "on" : "off"); } catch (_) {}
+  paintLiveBtn();
+  pushDraft(true);
+});
+
+let draftTimer = null;
 let typingStopTimer = null;
+let lastPushedDraft = null;
+
+// Send the current draft at most every ~300 ms.
+function pushDraft(immediate = false) {
+  if (!me) return;
+  const write = () => {
+    draftTimer = null;
+    const draft = liveEnabled ? input.value.slice(0, 4000) : "";
+    const typing = !!input.value.trim();
+    const key = `${typing}|${draft}`;
+    if (key === lastPushedDraft) return;
+    lastPushedDraft = key;
+    setDoc(doc(db, "typing", me.uid), {
+      at: typing ? serverTimestamp() : null,
+      draft
+    }).catch(() => {});
+  };
+  if (immediate) { clearTimeout(draftTimer); write(); return; }
+  if (!draftTimer) draftTimer = setTimeout(write, 300);
+}
+
 input.addEventListener("input", () => {
   autoGrow();
   const hasText = !!input.value.trim();
   sendBtn.hidden = !hasText;
   micBtn.hidden = hasText;
-  if (me && Date.now() - lastTypingWrite > 3000) {
-    lastTypingWrite = Date.now();
-    setDoc(doc(db, "typing", me.uid), { at: serverTimestamp() }).catch(() => {});
-  }
+  pushDraft();
+  // Refresh the "typing" timestamp while a draft stays open.
   clearTimeout(typingStopTimer);
-  typingStopTimer = setTimeout(stopTyping, 4000);
+  typingStopTimer = setTimeout(() => { lastPushedDraft = null; pushDraft(true); }, 4000);
 });
 
 function stopTyping() {
   if (!me) return;
-  lastTypingWrite = 0;
-  setDoc(doc(db, "typing", me.uid), { at: null }).catch(() => {});
+  clearTimeout(draftTimer); draftTimer = null;
+  clearTimeout(typingStopTimer);
+  lastPushedDraft = "false|";
+  setDoc(doc(db, "typing", me.uid), { at: null, draft: "" }).catch(() => {});
 }
+
+// Hide the draft when the page is closed or put in the background.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") stopTyping();
+  else if (input.value.trim()) { lastPushedDraft = null; pushDraft(true); }
+});
 
 // Enter sends on desktop; Shift+Enter makes a new line. On phones Enter is a new line.
 input.addEventListener("keydown", (e) => {
