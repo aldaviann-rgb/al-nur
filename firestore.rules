@@ -1,0 +1,48 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Only these two Google accounts may read or write anything.
+    function isCouple() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'aldaviann@gmail.com',
+          'alifauliaaa123@gmail.com'
+        ];
+    }
+
+    // ---------- Messages ----------
+    match /messages/{messageId} {
+      allow read: if isCouple();
+
+      allow create: if isCouple()
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'text', 'createdAt', 'hearts'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 4000
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.hearts == [];
+
+      allow update: if isCouple()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts'])
+        && request.resource.data.hearts is list
+        && request.resource.data.hearts.size() <= 2;
+
+      allow delete: if isCouple() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---------- "Is typing…" indicator ----------
+    match /typing/{userId} {
+      allow read: if isCouple();
+      allow write: if isCouple() && request.auth.uid == userId;
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
