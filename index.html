@@ -158,6 +158,9 @@
   }
   .mine .heart { right: auto; left: -6px; }
   .meta { font-size: 12.5px; color: var(--soft); margin: 4px 8px 10px; display: flex; gap: 8px; align-items: center; }
+  .receipt { display: inline-flex; align-items: center; gap: 3px; color: var(--soft); font-weight: 700; }
+  .receipt.read { color: #c9952e; }
+  @media (prefers-color-scheme: dark) { .receipt.read { color: var(--gold); } }
   .meta button { all: unset; cursor: pointer; color: var(--soft); padding: 2px 6px; border-radius: 6px; opacity: .8; }
   .meta button:hover, .meta button:focus-visible { color: #c0392b; opacity: 1; outline: 1px solid var(--line); }
   @media (prefers-reduced-motion: no-preference) {
@@ -356,6 +359,8 @@ function showOnly(cardId) {
 let me = null;                // current Firebase user
 let messages = [];            // [{id, uid, name, text, createdAt: Date, hearts: []}]
 let typingDocs = {};          // { uid: Date }
+let readMarks = {};           // { uid: Date } — when each person last read the chat
+let readWriteInFlight = false;
 let seenIds = new Set();
 let firstRender = true;
 let unsubscribers = [];
@@ -389,7 +394,7 @@ onAuthStateChanged(auth, (user) => {
   // Clean up listeners from any previous session.
   unsubscribers.forEach((fn) => fn());
   unsubscribers = [];
-  messages = []; typingDocs = {}; seenIds = new Set(); firstRender = true;
+  messages = []; typingDocs = {}; readMarks = {}; seenIds = new Set(); firstRender = true;
   stream.querySelectorAll(".message, .day-divider").forEach((n) => n.remove());
 
   me = user;
@@ -452,6 +457,7 @@ function startListening() {
     });
     renderMessages();
     updateHeader();
+    markAsRead();
   }, (err) => {
     setNotice(err.code === "permission-denied"
       ? "Permission denied. Check that firestore.rules has the same two emails."
@@ -459,6 +465,16 @@ function startListening() {
   }));
 
   // Typing indicators.
+  // Read receipts: one document per person holding the time they last read the chat.
+  unsubscribers.push(onSnapshot(collection(db, "reads"), (snap) => {
+    readMarks = {};
+    snap.forEach((d) => {
+      const at = d.data({ serverTimestamps: "estimate" }).at;
+      if (at) readMarks[d.id] = at.toDate();
+    });
+    if (messages.length) renderMessages();
+  }, () => {}));
+
   unsubscribers.push(onSnapshot(collection(db, "typing"), (snap) => {
     typingDocs = {};
     snap.forEach((d) => {
@@ -471,6 +487,45 @@ function startListening() {
 
 // Re-check typing status every few seconds so it fades out on its own.
 setInterval(updateHeader, 3000);
+
+// =====================================================================
+// READ RECEIPTS
+// =====================================================================
+// Mark the chat as read when the page is visible and there is a newer
+// message from the partner than our last read time.
+async function markAsRead() {
+  if (!me || readWriteInFlight || document.visibilityState !== "visible") return;
+  const latestFromPartner = [...messages].reverse().find((m) => m.uid !== me.uid && !m.pending);
+  if (!latestFromPartner) return;
+  const myLastRead = readMarks[me.uid];
+  if (myLastRead && myLastRead >= latestFromPartner.createdAt) return;
+
+  readWriteInFlight = true;
+  try { await setDoc(doc(db, "reads", me.uid), { at: serverTimestamp() }); }
+  catch (_) { /* not critical */ }
+  finally { readWriteInFlight = false; }
+}
+document.addEventListener("visibilitychange", markAsRead);
+window.addEventListener("focus", markAsRead);
+
+// The latest time the partner (anyone who is not me) read the chat.
+function partnerLastRead() {
+  let latest = null;
+  for (const [uid, at] of Object.entries(readMarks)) {
+    if (uid !== me?.uid && (!latest || at > latest)) latest = at;
+  }
+  return latest;
+}
+
+const TICK_ONE = '<svg width="15" height="11" viewBox="0 0 15 11" aria-hidden="true"><path d="M1 6l3.5 3.5L11 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TICK_TWO = '<svg width="19" height="11" viewBox="0 0 19 11" aria-hidden="true"><path d="M1 6l3.5 3.5L11 2M7.5 9.5L15 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function receiptFor(m, readUpTo, isLastMine) {
+  if (m.pending) return '<span class="receipt">· sending…</span>';
+  const read = readUpTo && readUpTo >= m.createdAt;
+  const label = read ? (isLastMine ? " Read" : "") : (isLastMine ? " Sent" : "");
+  return `<span class="receipt${read ? " read" : ""}" title="${read ? "Read" : "Sent"}">${read ? TICK_TWO : TICK_ONE}${label}</span>`;
+}
 
 // =====================================================================
 // 7) RENDERING
@@ -512,6 +567,9 @@ function renderMessages() {
 
   let html = "";
   let lastDay = "";
+  const readUpTo = partnerLastRead();
+  const lastMine = [...messages].reverse().find((m) => m.uid === me.uid);
+  const lastMineId = lastMine ? lastMine.id : null;
   for (const m of messages) {
     const day = dayLabel(m.createdAt);
     if (day !== lastDay) { html += `<div class="day-divider">${escapeHtml(day)}</div>`; lastDay = day; }
@@ -526,7 +584,7 @@ function renderMessages() {
       <div class="message${mine ? " mine" : ""}${isNew ? " new" : ""}" data-id="${escapeHtml(m.id)}">
         <div class="bubble" title="Double-tap to ❤">${escapeHtml(m.text)}${heartBadge}</div>
         <div class="meta">
-          <span>${who}${timeLabel(m.createdAt)}${m.pending ? " · sending…" : ""}</span>
+          <span>${who}${timeLabel(m.createdAt)}</span>${mine ? receiptFor(m, readUpTo, m.id === lastMineId) : ""}
           ${mine ? `<button data-delete="${escapeHtml(m.id)}" aria-label="Delete message">Delete</button>` : ""}
         </div>
       </div>`;

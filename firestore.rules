@@ -17,6 +17,7 @@ service cloud.firestore {
     match /messages/{messageId} {
       allow read: if isCouple();
 
+      // A new message must belong to the sender and have a valid shape.
       allow create: if isCouple()
         && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'text', 'createdAt', 'hearts'])
         && request.resource.data.uid == request.auth.uid
@@ -26,12 +27,23 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.hearts == [];
 
+      // The only allowed edit is adding or removing hearts.
       allow update: if isCouple()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hearts'])
         && request.resource.data.hearts is list
         && request.resource.data.hearts.size() <= 2;
 
+      // You can only delete your own messages.
       allow delete: if isCouple() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---------- Read receipts ----------
+    match /reads/{userId} {
+      allow read: if isCouple();
+      allow write: if isCouple()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
     }
 
     // ---------- "Is typing…" indicator ----------
