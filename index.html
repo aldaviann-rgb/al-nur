@@ -289,6 +289,39 @@
   .bubble.jumbo { font-size: 40px; line-height: 1.15; padding: 4px 10px; background: transparent; border-color: transparent; box-shadow: none; }
   .bubble.jumbo::before { content: none; }
   .mine .bubble.jumbo { background: transparent; border-color: transparent; box-shadow: none; }
+  /* ---------- Reply (quote) ---------- */
+  .quote {
+    display: block; margin: 0 0 6px; padding: 5px 9px; border-radius: 4px; cursor: pointer;
+    background: rgba(59, 232, 255, .08); border-left: 3px solid var(--cyan);
+    font-size: 12.5px; line-height: 1.35; white-space: normal;
+  }
+  .quote.from-me { background: rgba(57, 255, 138, .08); border-left-color: var(--green); }
+  .quote b { display: block; font-weight: 800; color: var(--cyan); font-size: 12px; }
+  .quote.from-me b { color: var(--green); }
+  .quote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--soft); overflow-wrap: anywhere; }
+  .bubble .quote::before { content: none; }
+  .bubble.has-quote::before { content: none; }
+  .message.flash .bubble { animation: flash 1.2s ease-out; }
+  @keyframes flash { 0%, 40% { box-shadow: 0 0 0 2px var(--amber), 0 0 24px rgba(255, 204, 77, .6); } }
+  .message .bubble { transition: transform .18s ease; touch-action: pan-y; }
+  .message.swiping .bubble { transition: none; }
+  .swipe-hint {
+    position: absolute; left: -34px; top: 50%; width: 26px; height: 26px; margin-top: -13px; border-radius: 50%;
+    display: grid; place-items: center; color: var(--green); border: 1px solid var(--line); background: #020a06;
+    opacity: 0; pointer-events: none;
+  }
+  .reply-bar {
+    max-width: 880px; margin: 0 auto 8px; display: flex; align-items: stretch; gap: 8px;
+    padding: 7px 7px 7px 10px; border: 1px solid var(--line); border-left: 3px solid var(--green);
+    border-radius: 8px; background: rgba(2, 10, 6, .97);
+  }
+  .reply-bar.to-partner { border-left-color: var(--cyan); }
+  .reply-bar .rb-text { flex: 1; font-size: 12.5px; line-height: 1.35; }
+  .reply-bar .rb-text b { display: block; color: var(--green); font-size: 12px; }
+  .reply-bar.to-partner .rb-text b { color: var(--cyan); }
+  .reply-bar .rb-text span { display: block; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reply-bar button { flex: none; all: unset; cursor: pointer; color: var(--soft); width: 32px; display: grid; place-items: center; border-radius: 6px; }
+  .reply-bar button:hover { color: var(--red); }
   .copyright { max-width: 880px; margin: 8px auto 0; font-size: 11px; color: #4f8a68; text-align: center; letter-spacing: .03em; }
   .center-card .copyright { margin-top: 16px; }
   .notice { max-width: 880px; margin: 8px auto 0; font-size: 12.5px; color: var(--amber); text-align: center; }
@@ -400,6 +433,12 @@
   <div class="notify-bar" id="notifyBar" hidden>
     <span id="notifyText">Turn on notifications to know when ALIF messages you.</span>
     <button type="button" id="notifyBtn">Turn on</button>
+  </div>
+  <div class="reply-bar" id="replyBar" hidden>
+    <div class="rb-text"><b id="replyWho">replying</b><span id="replyPreview"></span></div>
+    <button type="button" id="replyCancel" aria-label="Cancel reply">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
   </div>
   <div class="emoji-panel" id="emojiPanel" hidden>
     <div class="emoji-tabs" id="emojiTabs" role="tablist"></div>
@@ -578,6 +617,7 @@ onAuthStateChanged(auth, (user) => {
   unsubscribers.forEach((fn) => fn());
   unsubscribers = [];
   messages = []; typingDocs = {}; readMarks = {}; seenIds = new Set(); firstRender = true;
+  if (typeof replyingTo !== "undefined") { replyingTo = null; $("replyBar").hidden = true; }
   stream.querySelectorAll(".message, .day-divider").forEach((n) => n.remove());
   stopPlayback();
 
@@ -649,6 +689,12 @@ function startListening() {
         duration: Number(data.duration) || 0,
         createdAt: data.createdAt ? data.createdAt.toDate() : new Date(),
         hearts: Array.isArray(data.hearts) ? data.hearts : [],
+        replyTo: data.replyTo && typeof data.replyTo === "object" ? {
+          id: String(data.replyTo.id || ""),
+          uid: String(data.replyTo.uid || ""),
+          name: String(data.replyTo.name || ""),
+          preview: String(data.replyTo.preview || "")
+        } : null,
         pending: d.metadata.hasPendingWrites
       };
     });
@@ -804,18 +850,24 @@ function renderMessages() {
     const heartBadge = heartCount ? `<span class="heart">&lt;3${heartCount > 1 ? " x" + heartCount : ""}</span>` : "";
     const who = mine ? "" : `<span class="who">${escapeHtml((m.name.split(" ")[0] || "partner").toLowerCase())}</span>`;
     const id = escapeHtml(m.id);
+    let quote = "";
+    if (m.replyTo) {
+      const fromMe = m.replyTo.uid === me.uid;
+      const qWho = fromMe ? "you" : (m.replyTo.name.split(" ")[0] || "partner").toLowerCase();
+      quote = `<span class="quote${fromMe ? " from-me" : ""}" data-jump="${escapeHtml(m.replyTo.id)}"><b>${escapeHtml(qWho)}</b><span>${escapeHtml(m.replyTo.preview)}</span></span>`;
+    }
 
     let body;
     if (m.type === "voice") {
       const playing = currentId === m.id && currentAudio && !currentAudio.paused;
-      body = `<div class="bubble voice-bubble" title="Double-tap to send <3">
+      body = `<div class="bubble voice-bubble${quote ? " has-quote" : ""}" title="Double-tap to send <3">${quote}
           <div class="voice">
             <button class="play-btn" type="button" data-play="${id}" aria-label="${playing ? "Pause" : "Play"} voice message">${playing ? PAUSE_ICON : PLAY_ICON}</button>
             <div class="wave" data-wave="${id}">${waveBars(m.id)}</div>
             <span class="voice-time" data-vtime="${id}">${clock(m.duration)}</span>
           </div>${heartBadge}</div>`;
     } else {
-      body = `<div class="bubble${isJumbo(m.text) ? " jumbo" : ""}" title="Double-tap to send <3">${escapeHtml(m.text)}${heartBadge}</div>`;
+      body = `<div class="bubble${quote ? " has-quote" : isJumbo(m.text) ? " jumbo" : ""}" title="Double-tap to send <3">${quote}${escapeHtml(m.text)}${heartBadge}</div>`;
     }
 
     html += `
@@ -823,6 +875,7 @@ function renderMessages() {
         ${body}
         <div class="meta">
           ${who}<span>[${timeLabel(m.createdAt)}]</span>${mine ? receiptFor(m, readUpTo, m.id === lastMineId) : ""}
+          <button type="button" data-reply="${id}" aria-label="Reply to this message">↩ reply</button>
           ${mine ? `<button type="button" data-delete="${id}" aria-label="Delete message">rm</button>` : ""}
         </div>
       </div>`;
@@ -1002,7 +1055,8 @@ async function finishRecording() {
       audio: dataUrl,
       duration,
       createdAt: serverTimestamp(),
-      hearts: []
+      hearts: [],
+      ...takeReply()
     });
   } catch (_) {
     setNotice("voice note failed to send: check the firestore rules.");
@@ -1327,6 +1381,7 @@ $("composer").addEventListener("submit", async (e) => {
   input.value = ""; autoGrow(); closeEmoji();
   sendBtn.hidden = true; micBtn.hidden = false; setNotice("");
   clearTimeout(typingStopTimer); stopTyping();
+  const replyFields = takeReply();
 
   try {
     await addDoc(collection(db, "messages"), {
@@ -1335,13 +1390,106 @@ $("composer").addEventListener("submit", async (e) => {
       photo: me.photoURL || "",
       text,
       createdAt: serverTimestamp(),
-      hearts: []
+      hearts: [],
+      ...replyFields
     });
   } catch (err) {
     input.value = text; autoGrow();
+    if (replyFields.replyTo) { replyingTo = replyFields.replyTo; paintReplyBar(); }
     sendBtn.hidden = false; micBtn.hidden = true;
     setNotice("transmission failed: try again.");
   }
+});
+
+// =====================================================================
+// REPLY (like WhatsApp): swipe a bubble right, or tap "↩ reply"
+// =====================================================================
+let replyingTo = null;   // { id, uid, name, preview }
+
+function previewOf(m) {
+  if (m.type === "voice") return `🎤 Voice message (${clock(m.duration)})`;
+  const t = m.text.replace(/\s+/g, " ").trim();
+  return t.length > 120 ? t.slice(0, 117) + "…" : t;
+}
+
+function paintReplyBar() {
+  const bar = $("replyBar");
+  if (!replyingTo) { bar.hidden = true; return; }
+  const fromMe = replyingTo.uid === me?.uid;
+  bar.classList.toggle("to-partner", !fromMe);
+  $("replyWho").textContent = fromMe ? "replying to yourself" : `replying to ${(replyingTo.name.split(" ")[0] || "partner").toLowerCase()}`;
+  $("replyPreview").textContent = replyingTo.preview;
+  bar.hidden = false;
+}
+
+function startReply(messageId) {
+  const m = messages.find((x) => x.id === messageId);
+  if (!m || !me) return;
+  replyingTo = { id: m.id, uid: m.uid || "", name: m.name || "", preview: previewOf(m) };
+  paintReplyBar();
+  if (!recorder) input.focus();
+  if (navigator.vibrate) { try { navigator.vibrate(15); } catch (_) {} }
+}
+
+// Returns { replyTo } for the message being sent and clears the bar.
+function takeReply() {
+  if (!replyingTo) return {};
+  const replyTo = replyingTo;
+  replyingTo = null;
+  paintReplyBar();
+  return { replyTo };
+}
+
+$("replyCancel").addEventListener("click", () => { replyingTo = null; paintReplyBar(); });
+
+function jumpTo(messageId) {
+  const el = stream.querySelector(`.message[data-id="${CSS.escape(messageId)}"]`);
+  if (!el) { setNotice("original message is no longer available."); return; }
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.remove("flash");
+  void el.offsetWidth;
+  el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 1300);
+}
+
+// Swipe right on a bubble to reply (touch screens).
+let swipe = null;
+let justSwiped = false;
+stream.addEventListener("touchstart", (e) => {
+  const bubble = e.target.closest(".bubble");
+  if (!bubble || e.touches.length !== 1 || e.target.closest(".play-btn")) { swipe = null; return; }
+  const t = e.touches[0];
+  swipe = { el: bubble.parentElement, bubble, x: t.clientX, y: t.clientY, dx: 0, active: false };
+}, { passive: true });
+
+stream.addEventListener("touchmove", (e) => {
+  if (!swipe) return;
+  const t = e.touches[0];
+  const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+  if (!swipe.active) {
+    if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { swipe = null; return; }  // it's a scroll
+    if (dx > 10) { swipe.active = true; swipe.el.classList.add("swiping"); }
+    else return;
+  }
+  swipe.dx = Math.max(0, Math.min(dx, 90));
+  swipe.bubble.style.transform = `translateX(${swipe.dx}px)`;
+}, { passive: true });
+
+stream.addEventListener("touchend", () => {
+  if (!swipe) return;
+  const { el, bubble, dx, active } = swipe;
+  swipe = null;
+  if (!active) return;
+  el.classList.remove("swiping");
+  bubble.style.transform = "";
+  justSwiped = true;
+  setTimeout(() => { justSwiped = false; }, 350);
+  if (dx >= 55) startReply(el.dataset.id);
+}, { passive: true });
+
+// Desktop: Esc cancels the reply.
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && replyingTo) { replyingTo = null; paintReplyBar(); }
 });
 
 // Double-click (desktop) or double-tap (phone) a bubble to toggle a heart.
@@ -1362,7 +1510,7 @@ stream.addEventListener("dblclick", (e) => {
 });
 let lastTap = 0;
 stream.addEventListener("touchend", (e) => {
-  if (e.target.closest(".play-btn")) return;
+  if (e.target.closest(".play-btn") || e.target.closest(".quote") || justSwiped) return;
   const bubble = e.target.closest(".bubble");
   if (!bubble) return;
   const now = Date.now();
@@ -1374,6 +1522,12 @@ stream.addEventListener("touchend", (e) => {
 stream.addEventListener("click", async (e) => {
   const play = e.target.closest("[data-play]");
   if (play) { togglePlay(play.dataset.play); return; }
+
+  const replyBtn = e.target.closest("[data-reply]");
+  if (replyBtn) { startReply(replyBtn.dataset.reply); return; }
+
+  const jump = e.target.closest("[data-jump]");
+  if (jump) { jumpTo(jump.dataset.jump); return; }
 
   const btn = e.target.closest("[data-delete]");
   if (!btn) return;
