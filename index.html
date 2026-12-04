@@ -508,13 +508,15 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, addDoc, deleteDoc, updateDoc, setDoc,
+  initializeFirestore, collection, doc, addDoc, deleteDoc, updateDoc, setDoc,
   query, orderBy, limitToLast, onSnapshot, serverTimestamp, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+// Long polling works through mobile-carrier proxies that break Firestore's
+// default streaming connection (the cause of an empty chat on mobile data).
+const db = initializeFirestore(app, { experimentalForceLongPolling: true });
 
 // =====================================================================
 // 4) DOM HELPERS
@@ -665,10 +667,33 @@ function setAvatar(el, name, photoUrl) {
 // =====================================================================
 // 7) REAL-TIME LISTENERS
 // =====================================================================
+let connectTimer = null;
+let serverUnreachable = false;
 function startListening() {
   // Last 300 messages, oldest first (voice notes are heavier than text).
   const q = query(collection(db, "messages"), orderBy("createdAt"), limitToLast(300));
-  unsubscribers.push(onSnapshot(q, (snap) => {
+  let synced = false;
+  clearTimeout(connectTimer);
+  connectTimer = setTimeout(() => {
+    if (!synced) {
+      serverUnreachable = true;
+      statusEl.textContent = "[ offline · retrying… ]";
+      setNotice("can't reach the server on this network. still retrying… try Wi-Fi, another browser, or turn off Data Saver / ad-block.");
+    }
+  }, 12000);
+  unsubscribers.push(onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
+    // Until the server answers, an empty result only means "nothing cached yet".
+    if (!snap.metadata.fromCache && !synced) {
+      synced = true;
+      serverUnreachable = false;
+      clearTimeout(connectTimer);
+      if (noticeEl.textContent.startsWith("can't reach")) setNotice("");
+    }
+    if (!synced && snap.empty) {
+      showOnly(null);
+      statusEl.textContent = "[ connecting… ]";
+      return;
+    }
     // Play the notification sound for a new incoming message (not on first load).
     if (!firstRender) {
       const incoming = snap.docChanges().some((c) =>
@@ -788,7 +813,9 @@ function updateHeader() {
     dot.className = "online-dot";
     statusEl.append(dot, document.createTextNode(`${handle}@al-nur is typing…`));
   } else {
-    statusEl.textContent = `[ private · 2 users${partner ? " · " + handle : ""} ]`;
+    statusEl.textContent = serverUnreachable
+      ? "[ offline · retrying… ]"
+      : `[ private · 2 users${partner ? " · " + handle : ""} ]`;
   }
 }
 
