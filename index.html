@@ -120,6 +120,12 @@
     padding: 7px 11px; font: 600 12.5px var(--mono); cursor: pointer;
   }
   .sign-out:hover { color: var(--red); border-color: var(--red); }
+  .call-btn {
+    flex: none; width: 38px; height: 34px; display: grid; place-items: center; padding: 0; cursor: pointer;
+    background: transparent; color: var(--green); border: 1px solid var(--line); border-radius: 6px;
+  }
+  .call-btn svg { width: 17px; height: 17px; }
+  .call-btn:hover { border-color: var(--green); box-shadow: 0 0 10px rgba(57, 255, 138, .35); }
 
   /* ---------- Message stream ---------- */
   main { position: relative; z-index: 2; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
@@ -165,6 +171,27 @@
     .message.new .bubble { animation: decrypt .35s steps(6); }
     @keyframes decrypt { 0% { opacity: 0; filter: blur(3px); transform: translateY(6px); } 60% { opacity: .7; } }
   }
+
+  /* ---------- Photo messages ---------- */
+  .bubble.photo-bubble { padding: 5px; white-space: normal; }
+  .bubble.photo-bubble::before { content: none; }
+  .photo {
+    display: block; width: min(260px, 62vw); height: auto; max-height: 340px;
+    object-fit: cover; border-radius: 6px; cursor: zoom-in; background: #020a06;
+  }
+  .caption { padding: 6px 6px 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .viewer {
+    position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .95);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px);
+  }
+  .viewer img { max-width: 100%; max-height: calc(100% - 64px); object-fit: contain; border: 1px solid var(--line); border-radius: 4px; }
+  .viewer-bar { display: flex; gap: 10px; margin-top: 14px; }
+  .viewer-bar a, .viewer-bar button {
+    font: 700 13px var(--mono); color: var(--green); background: transparent; border: 1px solid var(--line);
+    padding: 9px 16px; border-radius: 6px; text-decoration: none; cursor: pointer; text-transform: uppercase; letter-spacing: .04em;
+  }
+  .viewer-bar button:hover { color: var(--red); border-color: var(--red); }
 
   /* ---------- Voice message player ---------- */
   .voice { display: flex; align-items: center; gap: 10px; min-width: 200px; color: var(--cyan); }
@@ -251,6 +278,15 @@
   .live-msg .meta .live-tag { color: var(--amber); font-weight: 700; }
   .live-toggle { font: 700 11px var(--mono); letter-spacing: .04em; width: auto; padding: 0 9px; height: 42px; }
   .live-toggle[aria-pressed="false"] { color: var(--soft); border-color: var(--line); }
+
+  /* Small phones: tighter composer so the text box keeps room */
+  @media (max-width: 420px) {
+    .composer { gap: 5px; padding-left: 7px; }
+    .prompt { display: none; }
+    .icon-btn { width: 38px; height: 38px; }
+    .live-toggle { height: 38px; padding: 0 6px; }
+  }
+
   /* ---------- "Turn on notifications" bar ---------- */
   .notify-bar {
     max-width: 880px; margin: 0 auto 8px; display: flex; align-items: center; gap: 10px;
@@ -322,10 +358,49 @@
   .reply-bar .rb-text span { display: block; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .reply-bar button { flex: none; all: unset; cursor: pointer; color: var(--soft); width: 32px; display: grid; place-items: center; border-radius: 6px; }
   .reply-bar button:hover { color: var(--red); }
+  .photo-bar { border-left-color: var(--amber); align-items: center; }
+  .photo-bar img { flex: none; width: 44px; height: 44px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); }
+  .photo-bar .rb-text b { color: var(--amber); }
   .copyright { max-width: 880px; margin: 8px auto 0; font-size: 11px; color: #4f8a68; text-align: center; letter-spacing: .03em; }
   .center-card .copyright { margin-top: 16px; }
   .notice { max-width: 880px; margin: 8px auto 0; font-size: 12.5px; color: var(--amber); text-align: center; }
   .notice:empty { display: none; }
+
+  /* ---------- Voice call screen ---------- */
+  .call-screen {
+    position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px;
+    background: rgba(1, 5, 3, .9); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  }
+  .call-card {
+    width: 100%; max-width: 360px; text-align: center;
+    background: rgba(2, 10, 6, .97); border: 1px solid var(--line); border-radius: 10px;
+    padding: 22px 20px 28px; box-shadow: 0 0 40px rgba(57, 255, 138, .18);
+  }
+  .call-card .card-bar { margin: -8px 0 20px; }
+  .call-avatar {
+    width: 96px; height: 96px; margin: 0 auto 16px; border-radius: 14px; overflow: hidden;
+    display: grid; place-items: center; font: 800 32px var(--mono); color: var(--cyan);
+    background: #04120b; border: 2px solid var(--cyan); box-shadow: 0 0 16px rgba(59, 232, 255, .35);
+  }
+  .call-avatar img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(.3) contrast(1.1); }
+  @media (prefers-reduced-motion: no-preference) {
+    .call-screen.ringing .call-avatar { animation: ring-pulse 1.4s ease-out infinite; }
+  }
+  @keyframes ring-pulse { 0% { box-shadow: 0 0 0 0 rgba(59, 232, 255, .55); } 100% { box-shadow: 0 0 0 24px rgba(59, 232, 255, 0); } }
+  .call-card h2 { font: 400 34px/1 var(--screen); color: var(--green); margin: 0 0 6px; text-shadow: 0 0 8px rgba(57, 255, 138, .6); }
+  .call-status { color: var(--soft); font-size: 13px; min-height: 20px; }
+  .call-actions { display: flex; justify-content: center; gap: 26px; margin-top: 28px; }
+  .call-action {
+    width: 62px; height: 62px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+    display: grid; place-items: center;
+  }
+  .call-action svg { width: 26px; height: 26px; }
+  .call-action:active { transform: scale(.94); }
+  .call-action.accept { background: var(--green); color: #021108; box-shadow: 0 0 20px rgba(57, 255, 138, .5); }
+  .call-action.hangup { background: var(--red); color: #200308; box-shadow: 0 0 20px rgba(255, 77, 94, .5); }
+  .call-action.hangup svg { transform: rotate(135deg); }
+  .call-action.mute { background: transparent; color: var(--green); border: 1.5px solid var(--green); }
+  .call-action.mute[aria-pressed="true"] { color: var(--red); border-color: var(--red); }
 </style>
 </head>
 <body>
@@ -385,6 +460,9 @@
       <h1>AL-NUR<span class="path">:~#</span><span class="cursor"></span></h1>
       <div class="status" id="status">[ connecting… ]</div>
     </div>
+    <button class="call-btn" id="callBtn" type="button" aria-label="Voice call" title="Voice call" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+    </button>
     <button class="sign-out" id="signOutBtn" hidden>logout</button>
   </div>
 </header>
@@ -417,7 +495,7 @@
     <div class="center-card" id="emptyCard" hidden>
       <div class="card-bar"><i></i><i></i><i></i></div>
       <h2>CHANNEL OPEN</h2>
-      <div>Link established. No transmissions yet.<br>Type a message or tap the mic to record a voice note. It appears instantly on both devices.</div>
+      <div>Link established. No transmissions yet.<br>Type a message, send a photo or tap the mic to record a voice note. It appears instantly on both devices.</div>
     </div>
 
     <!-- Partner's live draft, kept as the last item of the stream -->
@@ -440,6 +518,13 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
+  <div class="reply-bar photo-bar" id="photoBar" hidden>
+    <img id="photoThumb" alt="Selected photo">
+    <div class="rb-text"><b>photo ready</b><span id="photoInfo">add a caption or press send</span></div>
+    <button type="button" id="photoCancel" aria-label="Remove photo">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
   <div class="emoji-panel" id="emojiPanel" hidden>
     <div class="emoji-tabs" id="emojiTabs" role="tablist"></div>
     <div class="emoji-grid" id="emojiGrid"></div>
@@ -459,9 +544,14 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
 
+    <button class="icon-btn ghost" id="photoBtn" type="button" aria-label="Send photo" title="Photo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>
+    </button>
+    <input type="file" id="photoInput" accept="image/*" hidden>
+
     <button class="icon-btn ghost live-toggle" id="liveBtn" type="button" aria-pressed="true" title="Show what I type to my partner before I send it">LIVE</button>
 
-    <!-- Mic shows when the box is empty; Send shows when there is text or while recording -->
+    <!-- Mic shows when the box is empty; Send shows when there is text, a photo, or while recording -->
     <button class="icon-btn ghost" id="micBtn" type="button" aria-label="Record voice message">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
     </button>
@@ -472,6 +562,35 @@
   <div class="notice" id="notice"></div>
   <div class="copyright">© <span class="year">2026</span> Al-Nur. All rights reserved.</div>
 </footer>
+
+<!-- Voice call screen -->
+<div class="call-screen" id="callScreen" role="dialog" aria-modal="true" aria-labelledby="callName" hidden>
+  <div class="call-card">
+    <div class="card-bar"><i></i><i></i><i></i></div>
+    <div class="call-avatar" id="callAvatar">&lt;3</div>
+    <h2 id="callName">partner</h2>
+    <div class="call-status" id="callStatus" aria-live="polite">calling…</div>
+    <div class="call-actions">
+      <button class="call-action mute" id="callMuteBtn" type="button" aria-label="Mute microphone" aria-pressed="false" hidden></button>
+      <button class="call-action hangup" id="callHangupBtn" type="button" aria-label="End call">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      </button>
+      <button class="call-action accept" id="callAcceptBtn" type="button" aria-label="Answer call" hidden>
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+<audio id="remoteAudio" autoplay playsinline></audio>
+
+<!-- Full-screen photo viewer -->
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Photo" hidden>
+  <img id="viewerImg" alt="Photo">
+  <div class="viewer-bar">
+    <a id="viewerSave" download="al-nur-photo.jpg">save</a>
+    <button type="button" id="viewerClose">close</button>
+  </div>
+</div>
 
 <script type="module">
 // =====================================================================
@@ -494,6 +613,16 @@ const ALLOWED_EMAILS = [
 
 const MAX_VOICE_SECONDS = 60;     // keep in sync with firestore.rules
 const MAX_VOICE_CHARS = 950000;   // Firestore documents are limited to 1 MB
+const MAX_PHOTO_CHARS = 900000;   // compressed photo (rules allow up to 950000)
+const MAX_CAPTION = 1000;         // keep in sync with firestore.rules
+
+// Voice calls. STUN works on most Wi-Fi; on some mobile networks a TURN
+// server is also needed. Add it here, for example:
+// { urls: "turn:YOUR-TURN-HOST:3478", username: "USER", credential: "PASSWORD" }
+const ICE_SERVERS = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }
+];
+const RING_SECONDS = 45;          // unanswered calls stop ringing after this
 
 // Only these accounts hear a sound when a new message arrives.
 const NOTIFY_SOUND_FOR = [
@@ -543,6 +672,7 @@ function dayLabel(date) {
 const timeLabel = (date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 const clock = (sec) => `${pad(Math.floor(sec / 60))}:${pad(Math.floor(sec % 60))}`;
 const initialOf = (name) => (name || "?").trim().charAt(0).toUpperCase() || "?";
+const firstName = (name) => ((name || "").trim().split(" ")[0] || "partner").toLowerCase();
 const setNotice = (text) => { noticeEl.textContent = text || ""; };
 
 function showOnly(cardId) {
@@ -581,13 +711,14 @@ function playBoot() {
 // 5) STATE
 // =====================================================================
 let me = null;
-let messages = [];        // [{id, uid, name, photo, type, text, audio, duration, createdAt, hearts, pending}]
+let messages = [];        // [{id, uid, name, photo, type, text, audio, image, w, h, duration, createdAt, hearts, pending}]
 let typingDocs = {};      // { uid: { at: Date|null, draft: string } }
 let readMarks = {};       // { uid: Date } — when each person last read the chat
 let readWriteInFlight = false;
 let seenIds = new Set();
 let firstRender = true;
 let unsubscribers = [];
+const photoEls = new Map(); // message id -> <img>, reused so photos don't reload on every render
 
 // =====================================================================
 // 6) AUTH
@@ -609,6 +740,7 @@ $("signInBtn").addEventListener("click", async () => {
 
 const doSignOut = async () => {
   cancelRecording();
+  await hangUp("ended", "");
   try { if (me) await setDoc(doc(db, "typing", me.uid), { at: null, draft: "" }); } catch (_) {}
   await signOut(auth);
 };
@@ -622,9 +754,14 @@ onAuthStateChanged(auth, (user) => {
   if (typeof replyingTo !== "undefined") { replyingTo = null; $("replyBar").hidden = true; }
   stream.querySelectorAll(".message, .day-divider").forEach((n) => n.remove());
   stopPlayback();
+  endCallLocal("");
+  clearPhoto();
+  closeViewer();
+  photoEls.clear();
 
   me = user;
   $("signOutBtn").hidden = !user;
+  $("callBtn").hidden = true;
   $("composerBar").hidden = true;
   $("avatarMe").textContent = ">_";
   $("avatarPartner").textContent = "<3";
@@ -646,6 +783,7 @@ onAuthStateChanged(auth, (user) => {
 
   setAvatar($("avatarMe"), user.displayName, user.photoURL);
   $("composerBar").hidden = false;
+  $("callBtn").hidden = false;
   refreshNotifyBar();
   clearNotifications();
   statusEl.textContent = "[ loading history… ]";
@@ -669,8 +807,10 @@ function setAvatar(el, name, photoUrl) {
 // =====================================================================
 let connectTimer = null;
 let serverUnreachable = false;
+const PHOTO_PREFIX = /^data:image\/(?:jpeg|png|webp);base64,/;
+
 function startListening() {
-  // Last 300 messages, oldest first (voice notes are heavier than text).
+  // Last 300 messages, oldest first (voice notes and photos are heavier than text).
   const q = query(collection(db, "messages"), orderBy("createdAt"), limitToLast(300));
   let synced = false;
   clearTimeout(connectTimer);
@@ -703,14 +843,18 @@ function startListening() {
     }
     messages = snap.docs.map((d) => {
       const data = d.data({ serverTimestamps: "estimate" });
+      const image = typeof data.image === "string" && PHOTO_PREFIX.test(data.image) && !data.image.includes('"') ? data.image : "";
       return {
         id: d.id,
         uid: data.uid,
         name: data.name || "",
         photo: data.photo || "",
-        type: data.type === "voice" ? "voice" : "text",
+        type: data.type === "voice" ? "voice" : data.type === "photo" && image ? "photo" : "text",
         text: String(data.text || ""),
         audio: typeof data.audio === "string" && data.audio.startsWith("data:audio/") ? data.audio : "",
+        image,
+        w: Math.max(0, Math.round(Number(data.w) || 0)),
+        h: Math.max(0, Math.round(Number(data.h) || 0)),
         duration: Number(data.duration) || 0,
         createdAt: data.createdAt ? data.createdAt.toDate() : new Date(),
         hearts: Array.isArray(data.hearts) ? data.hearts : [],
@@ -754,6 +898,12 @@ function startListening() {
     });
     updateHeader();
     renderLive();
+  }, () => {}));
+
+  // Incoming voice calls: watch the most recent call.
+  unsubscribers.push(onSnapshot(query(collection(db, "calls"), orderBy("createdAt"), limitToLast(1)), (snap) => {
+    const d = snap.docs[snap.docs.length - 1];
+    if (d) onLatestCall(d.id, d.data({ serverTimestamps: "estimate" }));
   }, () => {}));
 }
 
@@ -803,7 +953,7 @@ function updateHeader() {
   if (!me || $("composerBar").hidden) return;
   const partner = partnerInfo();
   if (partner) setAvatar($("avatarPartner"), partner.name, partner.photo);
-  const handle = partner ? (partner.name.split(" ")[0] || "partner").toLowerCase() : "partner";
+  const handle = partner ? firstName(partner.name) : "partner";
   const partnerTyping = Object.entries(typingDocs).some(
     ([uid, t]) => uid !== me.uid && t.at && Date.now() - t.at.getTime() < 6000
   );
@@ -829,7 +979,7 @@ function renderLive() {
   const wasNearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
   if (!entry) { box.hidden = true; return; }
   const partner = partnerInfo();
-  $("liveWho").textContent = partner ? (partner.name.split(" ")[0] || "partner").toLowerCase() : "partner";
+  $("liveWho").textContent = partner ? firstName(partner.name) : "partner";
   $("liveText").textContent = entry[1].draft;
   stream.appendChild(box);               // always the last item
   box.hidden = false;
@@ -850,6 +1000,22 @@ function waveBars(id, count = 28) {
 
 const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+
+// One <img> per photo message, kept between renders.
+function photoEl(m) {
+  let img = photoEls.get(m.id);
+  if (!img) {
+    img = new Image();
+    img.className = "photo";
+    img.alt = "Photo";
+    img.decoding = "async";
+    img.dataset.photo = m.id;
+    if (m.w && m.h) img.style.aspectRatio = `${m.w} / ${m.h}`;
+    img.src = m.image;
+    photoEls.set(m.id, img);
+  }
+  return img;
+}
 
 function renderMessages() {
   const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
@@ -875,12 +1041,12 @@ function renderMessages() {
     const isNew = !firstRender && !seenIds.has(m.id);
     const heartCount = m.hearts.length;
     const heartBadge = heartCount ? `<span class="heart">&lt;3${heartCount > 1 ? " x" + heartCount : ""}</span>` : "";
-    const who = mine ? "" : `<span class="who">${escapeHtml((m.name.split(" ")[0] || "partner").toLowerCase())}</span>`;
+    const who = mine ? "" : `<span class="who">${escapeHtml(firstName(m.name))}</span>`;
     const id = escapeHtml(m.id);
     let quote = "";
     if (m.replyTo) {
       const fromMe = m.replyTo.uid === me.uid;
-      const qWho = fromMe ? "you" : (m.replyTo.name.split(" ")[0] || "partner").toLowerCase();
+      const qWho = fromMe ? "you" : firstName(m.replyTo.name);
       quote = `<span class="quote${fromMe ? " from-me" : ""}" data-jump="${escapeHtml(m.replyTo.id)}"><b>${escapeHtml(qWho)}</b><span>${escapeHtml(m.replyTo.preview)}</span></span>`;
     }
 
@@ -893,6 +1059,9 @@ function renderMessages() {
             <div class="wave" data-wave="${id}">${waveBars(m.id)}</div>
             <span class="voice-time" data-vtime="${id}">${clock(m.duration)}</span>
           </div>${heartBadge}</div>`;
+    } else if (m.type === "photo") {
+      const caption = m.text ? `<div class="caption">${escapeHtml(m.text)}</div>` : "";
+      body = `<div class="bubble photo-bubble${quote ? " has-quote" : ""}" title="Tap to open · double-tap to send <3">${quote}<span data-slot="${id}"></span>${caption}${heartBadge}</div>`;
     } else {
       body = `<div class="bubble${quote ? " has-quote" : isJumbo(m.text) ? " jumbo" : ""}" title="Double-tap to send <3">${quote}${escapeHtml(m.text)}${heartBadge}</div>`;
     }
@@ -910,6 +1079,15 @@ function renderMessages() {
 
   stream.querySelectorAll(".message, .day-divider").forEach((n) => n.remove());
   stream.insertAdjacentHTML("beforeend", html);
+
+  // Put the cached photo elements into their slots; forget photos that were deleted.
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  stream.querySelectorAll("[data-slot]").forEach((slot) => {
+    const m = byId.get(slot.dataset.slot);
+    if (m && m.image) slot.replaceWith(photoEl(m));
+  });
+  for (const key of photoEls.keys()) if (!byId.has(key)) photoEls.delete(key);
+
   stream.appendChild($("liveMsg"));       // keep the live draft below the newest message
   messages.forEach((m) => seenIds.add(m.id));
   paintProgress();
@@ -993,18 +1171,28 @@ function pickMime() {
 }
 
 function setRecordingUi(on) {
-  const hasText = !!input.value.trim();
+  const hasContent = !!input.value.trim() || !!pendingPhoto;
   input.hidden = on;
   $("prompt").hidden = on;
   $("emojiBtn").hidden = on;
+  $("photoBtn").hidden = on;
   if (on) closeEmoji();
   $("recBar").hidden = !on;
   $("recCancelBtn").hidden = !on;
-  micBtn.hidden = on || hasText;
-  sendBtn.hidden = !on && !hasText;
+  micBtn.hidden = on || hasContent;
+  sendBtn.hidden = !on && !hasContent;
+}
+
+// Mic when there is nothing to send; Send when there is text or a photo.
+function updateSendMic() {
+  if (recorder) return;
+  const hasContent = !!input.value.trim() || !!pendingPhoto;
+  sendBtn.hidden = !hasContent;
+  micBtn.hidden = hasContent;
 }
 
 async function startRecording() {
+  if (call) { setNotice("you can't record a voice note during a call."); return; }
   setNotice("");
   const mime = pickMime();
   if (mime === null || !navigator.mediaDevices?.getUserMedia) {
@@ -1094,6 +1282,135 @@ micBtn.addEventListener("click", startRecording);
 $("recCancelBtn").addEventListener("click", cancelRecording);
 
 // =====================================================================
+// PHOTOS: pick, compress in the browser, send as part of the message
+// =====================================================================
+let pendingPhoto = null;   // { dataUrl, w, h }
+
+// Shrinks the photo until it fits in one Firestore document.
+async function compressImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = url;
+    });
+    const srcW = img.naturalWidth, srcH = img.naturalHeight;
+    if (!srcW || !srcH) throw new Error("empty");
+    let maxSide = 1600, quality = 0.82;
+    for (let attempt = 0; attempt < 7; attempt++) {
+      const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
+      const w = Math.max(1, Math.round(srcW * scale));
+      const h = Math.max(1, Math.round(srcH * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";            // transparent PNGs get a white background
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      if (dataUrl.startsWith("data:image/jpeg") && dataUrl.length <= MAX_PHOTO_CHARS) return { dataUrl, w, h };
+      maxSide = Math.round(maxSide * 0.8);
+      quality = Math.max(0.5, quality - 0.07);
+    }
+    throw new Error("too-large");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function paintPhotoBar() {
+  const bar = $("photoBar");
+  if (!pendingPhoto) { bar.hidden = true; $("photoThumb").removeAttribute("src"); return; }
+  $("photoThumb").src = pendingPhoto.dataUrl;
+  const kb = Math.round(pendingPhoto.dataUrl.length * 0.75 / 1024);
+  $("photoInfo").textContent = `${pendingPhoto.w}×${pendingPhoto.h} · ${kb} KB · add a caption or press send`;
+  bar.hidden = false;
+}
+
+function clearPhoto() {
+  pendingPhoto = null;
+  paintPhotoBar();
+  updateSendMic();
+}
+
+$("photoBtn").addEventListener("click", () => $("photoInput").click());
+$("photoCancel").addEventListener("click", clearPhoto);
+$("photoInput").addEventListener("change", async () => {
+  const file = $("photoInput").files[0];
+  $("photoInput").value = "";
+  if (!file) return;
+  if (file.type && !file.type.startsWith("image/")) { setNotice("that file is not a photo."); return; }
+  setNotice("preparing photo…");
+  try {
+    pendingPhoto = await compressImage(file);
+    setNotice("");
+  } catch (_) {
+    setNotice("could not read that photo: try another one (HEIC photos may not open in this browser).");
+    return;
+  }
+  closeEmoji();
+  paintPhotoBar();
+  updateSendMic();
+  const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
+  if (nearBottom) requestAnimationFrame(() => { scroller.scrollTop = scroller.scrollHeight; });
+});
+
+async function sendPhoto(caption) {
+  const p = pendingPhoto;
+  if (!p || !me) return;
+  if (caption.length > MAX_CAPTION) { setNotice(`caption too long (max ${MAX_CAPTION} characters).`); return; }
+
+  pendingPhoto = null; paintPhotoBar();
+  input.value = ""; autoGrow(); closeEmoji(); updateSendMic(); setNotice("");
+  clearTimeout(typingStopTimer); stopTyping();
+  const replyFields = takeReply();
+
+  try {
+    await addDoc(collection(db, "messages"), {
+      uid: me.uid,
+      name: me.displayName || "",
+      photo: me.photoURL || "",
+      type: "photo",
+      image: p.dataUrl,
+      w: p.w,
+      h: p.h,
+      ...(caption ? { text: caption } : {}),
+      createdAt: serverTimestamp(),
+      hearts: [],
+      ...replyFields
+    });
+  } catch (_) {
+    pendingPhoto = p; paintPhotoBar();
+    input.value = caption; autoGrow();
+    if (replyFields.replyTo) { replyingTo = replyFields.replyTo; paintReplyBar(); }
+    updateSendMic();
+    setNotice("photo failed to send: check the firestore rules.");
+  }
+}
+
+// Full-screen viewer. A single tap opens it; a double-tap sends <3 instead.
+let photoOpenTimer = null;
+function openViewer(messageId) {
+  const m = messages.find((x) => x.id === messageId);
+  if (!m || !m.image) return;
+  $("viewerImg").src = m.image;
+  $("viewerSave").href = m.image;
+  $("viewerSave").download = `al-nur-${m.createdAt.getFullYear()}${pad(m.createdAt.getMonth() + 1)}${pad(m.createdAt.getDate())}-${pad(m.createdAt.getHours())}${pad(m.createdAt.getMinutes())}.jpg`;
+  $("viewer").hidden = false;
+  $("viewerClose").focus();
+}
+function closeViewer() {
+  $("viewer").hidden = true;
+  $("viewerImg").removeAttribute("src");
+  $("viewerSave").removeAttribute("href");
+}
+$("viewerClose").addEventListener("click", closeViewer);
+$("viewer").addEventListener("click", (e) => { if (e.target.id === "viewer") closeViewer(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("viewer").hidden) closeViewer(); });
+
+// =====================================================================
 // NOTIFICATION SOUND (only for accounts in NOTIFY_SOUND_FOR)
 // =====================================================================
 let audioCtx = null;
@@ -1169,6 +1486,7 @@ function keyClick(ctx, noise, t, strength, isSpace) {
 // BROWSER NOTIFICATIONS (only for NOTIFY_SOUND_FOR, only when the web is not being viewed)
 // =====================================================================
 const NOTIFY_TAG = "alnur-new-message";
+const CALL_TAG = "alnur-call";
 const baseTitle = document.title;
 let swReg = null;
 
@@ -1244,6 +1562,373 @@ async function clearNotifications() {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") clearNotifications();
+});
+
+// =====================================================================
+// VOICE CALLS (WebRTC audio; Firestore carries the call setup)
+// =====================================================================
+let call = null;          // the call this device is in or ringing for
+let ringTimer = null;     // stops an unanswered call
+let ringLoop = null;      // repeats the ring sound
+let callClock = null;     // updates the call timer
+const callScreen = $("callScreen");
+
+const MIC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const MIC_OFF_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18"/></svg>';
+
+const micError = (err) => err && err.name === "NotAllowedError"
+  ? "microphone access denied: allow it in your browser settings."
+  : "could not open the microphone.";
+
+function getMic() {
+  return navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+  });
+}
+
+function paintCall(statusText) {
+  const c = call;
+  if (!c) { callScreen.hidden = true; return; }
+  callScreen.hidden = false;
+  callScreen.classList.toggle("ringing", c.state === "incoming" || c.state === "outgoing");
+  setAvatar($("callAvatar"), c.peerName, c.peerPhoto);
+  $("callName").textContent = c.peerName;
+  if (statusText != null) $("callStatus").textContent = statusText;
+  $("callAcceptBtn").hidden = c.state !== "incoming";
+  $("callMuteBtn").hidden = c.state === "incoming";
+  $("callHangupBtn").setAttribute("aria-label", c.state === "incoming" ? "Decline call" : "End call");
+  paintMute();
+}
+
+function paintMute() {
+  const b = $("callMuteBtn");
+  const muted = !!(call && call.muted);
+  b.setAttribute("aria-pressed", String(muted));
+  b.setAttribute("aria-label", muted ? "Unmute microphone" : "Mute microphone");
+  b.innerHTML = muted ? MIC_OFF_ICON : MIC_ICON;
+}
+
+// Ring sounds: a ringback tone for the caller, a two-tone ring for the person being called.
+function tone(freq, start, dur, vol) {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = "sine";
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.exponentialRampToValueAtTime(vol, start + 0.02);
+  g.gain.setValueAtTime(vol, start + dur - 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(start);
+  o.stop(start + dur + 0.02);
+}
+function startRing(kind) {
+  stopRing();
+  const play = () => {
+    unlockAudio();
+    if (!audioCtx || audioCtx.state !== "running") return;
+    const t = audioCtx.currentTime + 0.05;
+    if (kind === "incoming") {
+      tone(880, t, 0.35, 0.2); tone(660, t + 0.4, 0.35, 0.2);
+      tone(880, t + 1.0, 0.35, 0.2); tone(660, t + 1.4, 0.35, 0.2);
+    } else {
+      tone(425, t, 1.0, 0.08);
+    }
+  };
+  play();
+  ringLoop = setInterval(() => {
+    play();
+    if (kind === "incoming" && navigator.vibrate) { try { navigator.vibrate([400, 200, 400]); } catch (_) {} }
+  }, 3000);
+  if (kind === "incoming" && navigator.vibrate) { try { navigator.vibrate([400, 200, 400]); } catch (_) {} }
+}
+function stopRing() {
+  clearInterval(ringLoop);
+  ringLoop = null;
+  if (navigator.vibrate) { try { navigator.vibrate(0); } catch (_) {} }
+}
+
+async function showCallNotification(name) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const options = {
+    body: `${name} is calling…`,
+    icon: "icon-192.png",
+    badge: "icon-192.png",
+    tag: CALL_TAG,
+    renotify: true,
+    requireInteraction: true,
+    data: { url: location.href.split("#")[0] }
+  };
+  try {
+    const reg = swReg || await navigator.serviceWorker.ready;
+    await reg.showNotification("Al-Nur · voice call", options);
+  } catch (_) {
+    try { new Notification("Al-Nur · voice call", options); } catch (__) {}
+  }
+}
+async function closeCallNotification() {
+  try {
+    const reg = swReg || (await navigator.serviceWorker?.getRegistration());
+    const list = reg ? await reg.getNotifications({ tag: CALL_TAG }) : [];
+    list.forEach((n) => n.close());
+  } catch (_) {}
+}
+
+function createPeer(c) {
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  c.pc = pc;
+  c.local.getTracks().forEach((t) => pc.addTrack(t, c.local));
+  pc.onicecandidate = (e) => {
+    if (!e.candidate) return;
+    addDoc(collection(db, "calls", c.id, "ice"), {
+      from: me.uid,
+      c: JSON.stringify(e.candidate.toJSON())
+    }).catch(() => {});
+  };
+  pc.ontrack = (e) => {
+    const a = $("remoteAudio");
+    a.srcObject = e.streams[0] || new MediaStream([e.track]);
+    a.play().catch(() => {});
+  };
+  const onState = () => {
+    if (call !== c) return;
+    const s = pc.connectionState || pc.iceConnectionState;
+    if (s === "connected" || s === "completed") onConnected(c);
+    else if (s === "failed") {
+      hangUp("ended", "call failed: this network blocks direct calls (a TURN server is needed, see ICE_SERVERS).");
+    } else if (s === "disconnected" && c.state === "active") {
+      $("callStatus").textContent = "reconnecting…";
+      clearTimeout(c.dropTimer);
+      c.dropTimer = setTimeout(() => {
+        if (call === c && pc.connectionState !== "connected") hangUp("ended", "call dropped.");
+      }, 15000);
+    }
+  };
+  pc.onconnectionstatechange = onState;
+  pc.oniceconnectionstatechange = onState;
+  return pc;
+}
+
+function onConnected(c) {
+  clearTimeout(c.dropTimer);
+  if (c.state === "active") { $("callStatus").textContent = clock((Date.now() - c.connectedAt) / 1000); return; }
+  c.state = "active";
+  c.connectedAt = c.connectedAt || Date.now();
+  clearTimeout(ringTimer);
+  stopRing();
+  paintCall(clock(0));
+  clearInterval(callClock);
+  callClock = setInterval(() => {
+    if (call === c && c.state === "active" && c.pc && (c.pc.connectionState || "connected") === "connected") {
+      $("callStatus").textContent = clock((Date.now() - c.connectedAt) / 1000);
+    }
+  }, 1000);
+}
+
+function flushIce(c) {
+  const list = c.pendingIce;
+  c.pendingIce = [];
+  list.forEach((cand) => c.pc.addIceCandidate(cand).catch(() => {}));
+}
+
+// Listens to the call document and the other side's network candidates.
+function watchCall(c) {
+  c.unsubs.push(onSnapshot(c.ref, async (snap) => {
+    if (call !== c) return;
+    const data = snap.data();
+    if (!data) return;
+    if (c.role === "caller" && data.answer && c.pc && !c.pc.currentRemoteDescription && !c.settingAnswer) {
+      c.settingAnswer = true;
+      try {
+        await c.pc.setRemoteDescription(data.answer);
+        flushIce(c);
+        clearTimeout(ringTimer);
+        stopRing();
+        if (c.state === "outgoing") { c.state = "connecting"; paintCall("connecting…"); }
+      } catch (_) {
+        hangUp("ended", "could not connect the call.");
+        return;
+      }
+    }
+    if (["declined", "ended", "missed"].includes(data.status)) {
+      endCallLocal(data.status === "declined" ? `${c.peerName} declined the call.` : "call ended");
+    }
+  }, () => {}));
+
+  c.unsubs.push(onSnapshot(collection(db, "calls", c.id, "ice"), (snap) => {
+    if (call !== c) return;
+    snap.docChanges().forEach((ch) => {
+      if (ch.type !== "added") return;
+      const d = ch.doc.data();
+      if (d.from === me.uid) return;
+      let cand;
+      try { cand = JSON.parse(d.c); } catch (_) { return; }
+      if (c.pc && c.pc.remoteDescription) c.pc.addIceCandidate(cand).catch(() => {});
+      else c.pendingIce.push(cand);
+    });
+  }, () => {}));
+}
+
+async function startCall() {
+  if (call || !me) return;
+  if (!window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia) {
+    setNotice("voice calls are not supported in this browser.");
+    return;
+  }
+  cancelRecording();
+  stopPlayback();
+  setNotice("");
+  unlockAudio();
+
+  const partner = partnerInfo();
+  const ref = doc(collection(db, "calls"));
+  const c = {
+    id: ref.id, ref, role: "caller", state: "outgoing",
+    peerName: partner ? firstName(partner.name) : "partner",
+    peerPhoto: partner ? partner.photo : "",
+    pc: null, local: null, unsubs: [], pendingIce: [], muted: false
+  };
+  call = c;
+  paintCall("calling…");
+
+  try {
+    c.local = await getMic();
+  } catch (err) {
+    endCallLocal(micError(err));
+    return;
+  }
+  if (call !== c) { c.local.getTracks().forEach((t) => t.stop()); return; }
+
+  const pc = createPeer(c);
+  try {
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await setDoc(ref, {
+      caller: me.uid,
+      callerName: me.displayName || "",
+      callerPhoto: me.photoURL || "",
+      status: "ringing",
+      offer: { type: offer.type, sdp: offer.sdp },
+      createdAt: serverTimestamp()
+    });
+  } catch (_) {
+    endCallLocal("call failed to start: check the firestore rules.");
+    return;
+  }
+  if (call !== c) { updateDoc(ref, { status: "ended" }).catch(() => {}); return; }
+
+  watchCall(c);
+  startRing("outgoing");
+  ringTimer = setTimeout(() => {
+    if (call === c && c.state === "outgoing") hangUp("missed", "no answer.");
+  }, RING_SECONDS * 1000);
+}
+
+// Reacts to the newest call document: a new incoming call, or one that stopped ringing.
+function onLatestCall(id, data) {
+  if (!me) return;
+  if (call && call.role === "callee" && call.id === id && call.state === "incoming" && data.status !== "ringing") {
+    endCallLocal(data.status === "active" ? "answered on another device." : `missed call from ${call.peerName}.`);
+    return;
+  }
+  if (call) return;
+  if (data.status !== "ringing" || data.caller === me.uid || !data.offer) return;
+  const created = data.createdAt ? data.createdAt.toDate() : new Date();
+  if (Date.now() - created.getTime() > RING_SECONDS * 1000) return;
+
+  const c = {
+    id, ref: doc(db, "calls", id), role: "callee", state: "incoming",
+    peerName: firstName(data.callerName),
+    peerPhoto: typeof data.callerPhoto === "string" ? data.callerPhoto : "",
+    offer: data.offer,
+    pc: null, local: null, unsubs: [], pendingIce: [], muted: false
+  };
+  call = c;
+  cancelRecording();
+  stopPlayback();
+  paintCall("incoming voice call…");
+  startRing("incoming");
+  if (document.visibilityState === "hidden") showCallNotification(c.peerName);
+  ringTimer = setTimeout(() => {
+    if (call === c && c.state === "incoming") endCallLocal(`missed call from ${c.peerName}.`);
+  }, RING_SECONDS * 1000);
+}
+
+async function acceptCall() {
+  const c = call;
+  if (!c || c.role !== "callee" || c.state !== "incoming") return;
+  c.state = "connecting";
+  clearTimeout(ringTimer);
+  stopRing();
+  closeCallNotification();
+  paintCall("connecting…");
+
+  try {
+    c.local = await getMic();
+  } catch (err) {
+    hangUp("declined", micError(err));
+    return;
+  }
+  if (call !== c) { c.local.getTracks().forEach((t) => t.stop()); return; }
+
+  const pc = createPeer(c);
+  try {
+    await pc.setRemoteDescription(c.offer);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    await updateDoc(c.ref, { status: "active", answer: { type: answer.type, sdp: answer.sdp } });
+  } catch (_) {
+    hangUp("ended", "could not connect the call.");
+    return;
+  }
+  if (call !== c) return;
+  watchCall(c);
+}
+
+// Ends the call for both sides.
+async function hangUp(status = "ended", message = "call ended") {
+  const c = call;
+  if (!c) return;
+  const finalStatus = c.role === "callee" && c.state === "incoming" ? "declined" : status;
+  endCallLocal(message);
+  try { await updateDoc(c.ref, { status: finalStatus }); } catch (_) {}
+}
+
+// Cleans up this device only.
+function endCallLocal(message) {
+  const c = call;
+  if (!c) return;
+  call = null;
+  clearTimeout(ringTimer);
+  clearInterval(callClock);
+  clearTimeout(c.dropTimer);
+  stopRing();
+  c.unsubs.forEach((fn) => fn());
+  try { if (c.pc) c.pc.close(); } catch (_) {}
+  if (c.local) c.local.getTracks().forEach((t) => t.stop());
+  $("remoteAudio").srcObject = null;
+  callScreen.hidden = true;
+  closeCallNotification();
+  if (message) {
+    const length = c.connectedAt ? ` · ${clock((Date.now() - c.connectedAt) / 1000)}` : "";
+    setNotice(message + length);
+  }
+}
+
+$("callBtn").addEventListener("click", startCall);
+$("callAcceptBtn").addEventListener("click", acceptCall);
+$("callHangupBtn").addEventListener("click", () => hangUp("ended", "call ended"));
+$("callMuteBtn").addEventListener("click", () => {
+  if (!call || !call.local) return;
+  call.muted = !call.muted;
+  call.local.getAudioTracks().forEach((t) => { t.enabled = !call.muted; });
+  paintMute();
+});
+// Closing the page ends the call for the other person too.
+window.addEventListener("pagehide", () => {
+  if (!call) return;
+  const c = call;
+  updateDoc(c.ref, { status: c.role === "callee" && c.state === "incoming" ? "declined" : "ended" }).catch(() => {});
+  endCallLocal("");
 });
 
 // =====================================================================
@@ -1366,9 +2051,7 @@ function pushDraft(immediate = false) {
 
 input.addEventListener("input", () => {
   autoGrow();
-  const hasText = !!input.value.trim();
-  sendBtn.hidden = !hasText;
-  micBtn.hidden = hasText;
+  updateSendMic();
   pushDraft();
   // Refresh the "typing" timestamp while a draft stays open.
   clearTimeout(typingStopTimer);
@@ -1402,11 +2085,12 @@ $("composer").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (recorder) { stopRecording(); return; }   // send button while recording = send the voice note
   const text = input.value.trim();
+  if (pendingPhoto) { await sendPhoto(text); return; }
   if (!text || !me) return;
   if (text.length > 4000) { setNotice("message too long (max 4000 characters)."); return; }
 
   input.value = ""; autoGrow(); closeEmoji();
-  sendBtn.hidden = true; micBtn.hidden = false; setNotice("");
+  updateSendMic(); setNotice("");
   clearTimeout(typingStopTimer); stopTyping();
   const replyFields = takeReply();
 
@@ -1423,7 +2107,7 @@ $("composer").addEventListener("submit", async (e) => {
   } catch (err) {
     input.value = text; autoGrow();
     if (replyFields.replyTo) { replyingTo = replyFields.replyTo; paintReplyBar(); }
-    sendBtn.hidden = false; micBtn.hidden = true;
+    updateSendMic();
     setNotice("transmission failed: try again.");
   }
 });
@@ -1436,6 +2120,10 @@ let replyingTo = null;   // { id, uid, name, preview }
 function previewOf(m) {
   if (m.type === "voice") return `🎤 Voice message (${clock(m.duration)})`;
   const t = m.text.replace(/\s+/g, " ").trim();
+  if (m.type === "photo") {
+    const p = t ? `📷 Photo: ${t}` : "📷 Photo";
+    return p.length > 120 ? p.slice(0, 117) + "…" : p;
+  }
   return t.length > 120 ? t.slice(0, 117) + "…" : t;
 }
 
@@ -1444,7 +2132,7 @@ function paintReplyBar() {
   if (!replyingTo) { bar.hidden = true; return; }
   const fromMe = replyingTo.uid === me?.uid;
   bar.classList.toggle("to-partner", !fromMe);
-  $("replyWho").textContent = fromMe ? "replying to yourself" : `replying to ${(replyingTo.name.split(" ")[0] || "partner").toLowerCase()}`;
+  $("replyWho").textContent = fromMe ? "replying to yourself" : `replying to ${firstName(replyingTo.name)}`;
   $("replyPreview").textContent = replyingTo.preview;
   bar.hidden = false;
 }
@@ -1521,6 +2209,7 @@ document.addEventListener("keydown", (e) => {
 
 // Double-click (desktop) or double-tap (phone) a bubble to toggle a heart.
 async function toggleHeart(messageId) {
+  clearTimeout(photoOpenTimer);         // a double-tap on a photo is a heart, not "open"
   const m = messages.find((x) => x.id === messageId);
   if (!m || !me) return;
   const hasHeart = m.hearts.includes(me.uid);
@@ -1545,8 +2234,16 @@ stream.addEventListener("touchend", (e) => {
   lastTap = now;
 });
 
-// Play voice notes; delete needs a second tap to confirm.
+// Play voice notes, open photos; delete needs a second tap to confirm.
 stream.addEventListener("click", async (e) => {
+  const photo = e.target.closest("[data-photo]");
+  if (photo) {
+    if (justSwiped) return;
+    clearTimeout(photoOpenTimer);
+    photoOpenTimer = setTimeout(() => openViewer(photo.dataset.photo), 320);
+    return;
+  }
+
   const play = e.target.closest("[data-play]");
   if (play) { togglePlay(play.dataset.play); return; }
 
