@@ -629,6 +629,14 @@ const NOTIFY_SOUND_FOR = [
   "alifauliaaa123@gmail.com"
 ];
 
+// Phone notifications through the free ntfy app (https://ntfy.sh).
+// They arrive even when Al-Nur is closed. Only this account receives them:
+// in the ntfy app on her phone, subscribe to the topic below.
+// The notification never contains the message itself, only "new message".
+const NTFY_FOR = "alifauliaaa123@gmail.com";
+const NTFY_TOPIC = "alnur-b1vbmhize0qhk28je9p0";
+const SITE_URL = "https://aldaviann-rgb.github.io/al-nur/";
+
 // =====================================================================
 // 2) FIREBASE SETUP
 // =====================================================================
@@ -1273,6 +1281,7 @@ async function finishRecording() {
       hearts: [],
       ...takeReply()
     });
+    pushToNtfy("🎤 Voice note baru");
   } catch (_) {
     setNotice("voice note failed to send: check the firestore rules.");
   }
@@ -1381,6 +1390,7 @@ async function sendPhoto(caption) {
       hearts: [],
       ...replyFields
     });
+    pushToNtfy("📷 Foto baru");
   } catch (_) {
     pendingPhoto = p; paintPhotoBar();
     input.value = caption; autoGrow();
@@ -1409,6 +1419,27 @@ function closeViewer() {
 $("viewerClose").addEventListener("click", closeViewer);
 $("viewer").addEventListener("click", (e) => { if (e.target.id === "viewer") closeViewer(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("viewer").hidden) closeViewer(); });
+
+// =====================================================================
+// NTFY PUSH: tells her phone there is a new message, even when Al-Nur is closed
+// =====================================================================
+function pushToNtfy(message, opts = {}) {
+  if (!me || !NTFY_TOPIC) return;
+  if ((me.email || "").toLowerCase() === NTFY_FOR) return;   // never notify her about her own messages
+  const sender = (me.displayName || "").trim().split(" ")[0] || "Al-Nur";
+  fetch("https://ntfy.sh/", {
+    method: "POST",
+    keepalive: true,
+    body: JSON.stringify({
+      topic: NTFY_TOPIC,
+      title: opts.title || sender,
+      message,
+      tags: opts.tags || ["speech_balloon"],
+      priority: opts.priority || 4,
+      click: SITE_URL
+    })
+  }).catch(() => {});
+}
 
 // =====================================================================
 // NOTIFICATION SOUND (only for accounts in NOTIFY_SOUND_FOR)
@@ -1501,6 +1532,7 @@ if ("serviceWorker" in navigator) {
 // Show the "Turn on" bar for the notified account until permission is granted.
 function refreshNotifyBar() {
   const bar = $("notifyBar");
+  if (NTFY_TOPIC && (me?.email || "").toLowerCase() === NTFY_FOR) { bar.hidden = true; return; }
   if (!isNotifyUser() || !("Notification" in window)) {
     bar.hidden = true;
     if (isNotifyUser() && !("Notification" in window)) {
@@ -1526,6 +1558,7 @@ $("notifyBtn").addEventListener("click", async () => {
 
 async function showSystemNotification(isTest = false) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
+  if (NTFY_TOPIC && !isTest) return;   // the ntfy app shows it instead
   const options = {
     body: isTest ? "Notifications are on." : "",
     icon: "icon-192.png",
@@ -1649,6 +1682,7 @@ function stopRing() {
 
 async function showCallNotification(name) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
+  if (NTFY_TOPIC) return;              // the ntfy app shows it instead
   const options = {
     body: `${name} is calling…`,
     icon: "icon-192.png",
@@ -1817,6 +1851,11 @@ async function startCall() {
   if (call !== c) { updateDoc(ref, { status: "ended" }).catch(() => {}); return; }
 
   watchCall(c);
+  pushToNtfy("📞 Panggilan suara masuk, buka Al-Nur sekarang", {
+    title: `${(me.displayName || "").trim().split(" ")[0] || "Al-Nur"} menelepon`,
+    tags: ["telephone_receiver"],
+    priority: 5
+  });
   startRing("outgoing");
   ringTimer = setTimeout(() => {
     if (call === c && c.state === "outgoing") hangUp("missed", "no answer.");
@@ -2104,6 +2143,7 @@ $("composer").addEventListener("submit", async (e) => {
       hearts: [],
       ...replyFields
     });
+    pushToNtfy("💬 Pesan baru");
   } catch (err) {
     input.value = text; autoGrow();
     if (replyFields.replyTo) { replyingTo = replyFields.replyTo; paintReplyBar(); }
