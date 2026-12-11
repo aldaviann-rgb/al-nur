@@ -629,13 +629,11 @@ const NOTIFY_SOUND_FOR = [
   "alifauliaaa123@gmail.com"
 ];
 
-// Phone notifications through the free ntfy app (https://ntfy.sh).
-// They arrive even when Al-Nur is closed. Only this account receives them:
-// in the ntfy app on her phone, subscribe to the topic below.
-// The notification never contains the message itself, only "new message".
-const NTFY_FOR = "alifauliaaa123@gmail.com";
-const NTFY_TOPIC = "alnur-b1vbmhize0qhk28je9p0";
-const SITE_URL = "https://aldaviann-rgb.github.io/al-nur/";
+// Push notifications that arrive even when Al-Nur is closed.
+// PUSH_URL is the Cloudflare Worker made from worker.js; PUSH_KEY is its public key.
+// Only the accounts in NOTIFY_SOUND_FOR receive them.
+const PUSH_URL = "https://alnur-push.aldaviann.workers.dev";
+const PUSH_KEY = "BHMGLRff3t7ah-V7Q8TLcUw7TH9K2ayafQN7isK3f8AR3tnePgvsowIUFEok_SaDGkMSg1K8mxqiHugBgpCvTtk";
 
 // =====================================================================
 // 2) FIREBASE SETUP
@@ -750,6 +748,7 @@ const doSignOut = async () => {
   cancelRecording();
   await hangUp("ended", "");
   try { if (me) await setDoc(doc(db, "typing", me.uid), { at: null, draft: "" }); } catch (_) {}
+  await removePush();
   await signOut(auth);
 };
 $("signOutBtn").addEventListener("click", doSignOut);
@@ -792,7 +791,9 @@ onAuthStateChanged(auth, (user) => {
   setAvatar($("avatarMe"), user.displayName, user.photoURL);
   $("composerBar").hidden = false;
   $("callBtn").hidden = false;
+  pushOn = false;
   refreshNotifyBar();
+  setupPush(false).catch(() => {}).finally(refreshNotifyBar);
   clearNotifications();
   statusEl.textContent = "[ loading history… ]";
   startListening();
@@ -1281,7 +1282,7 @@ async function finishRecording() {
       hearts: [],
       ...takeReply()
     });
-    pushToNtfy("🎤 Voice note baru");
+    pushToPartner("🎤 Voice note");
   } catch (_) {
     setNotice("voice note failed to send: check the firestore rules.");
   }
@@ -1390,7 +1391,7 @@ async function sendPhoto(caption) {
       hearts: [],
       ...replyFields
     });
-    pushToNtfy("📷 Foto baru");
+    pushToPartner(caption ? `📷 ${caption}` : "📷 Foto");
   } catch (_) {
     pendingPhoto = p; paintPhotoBar();
     input.value = caption; autoGrow();
@@ -1421,24 +1422,68 @@ $("viewer").addEventListener("click", (e) => { if (e.target.id === "viewer") clo
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("viewer").hidden) closeViewer(); });
 
 // =====================================================================
-// NTFY PUSH: tells her phone there is a new message, even when Al-Nur is closed
+// PUSH NOTIFICATIONS (Web Push through the Cloudflare Worker, no extra app)
 // =====================================================================
-function pushToNtfy(message, opts = {}) {
-  if (!me || !NTFY_TOPIC) return;
-  if ((me.email || "").toLowerCase() === NTFY_FOR) return;   // never notify her about her own messages
+let pushOn = false;        // this phone is registered for push notifications
+
+const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromB64url = (str) => {
+  const t = str.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(t + "===".slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+};
+const pushDocId = async (sub) => b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint))).slice(0, 20);
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+// Registers this phone for push and stores its address in Firestore (only for NOTIFY_SOUND_FOR).
+async function setupPush(ask) {
+  if (!me || !isNotifyUser() || !PUSH_URL || !pushSupported()) return false;
+  if (ask && Notification.permission === "default") await Notification.requestPermission();
+  if (Notification.permission !== "granted") return false;
+  const reg = swReg || await navigator.serviceWorker.ready;
+  const options = { userVisibleOnly: true, applicationServerKey: fromB64url(PUSH_KEY) };
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    try { sub = await reg.pushManager.subscribe(options); }
+    catch (_) {
+      // An old registration with another key blocks a new one: clear it and retry once.
+      const old = await reg.pushManager.getSubscription();
+      if (old) await old.unsubscribe();
+      sub = await reg.pushManager.subscribe(options);
+    }
+  }
+  const key = (name) => b64url(sub.getKey(name));
+  await setDoc(doc(db, "push", await pushDocId(sub)), {
+    uid: me.uid, endpoint: sub.endpoint, p256dh: key("p256dh"), auth: key("auth"), at: serverTimestamp()
+  });
+  pushOn = true;
+  return true;
+}
+
+// Stops push on this phone (used when signing out).
+async function removePush() {
+  if (!pushOn) return;
+  pushOn = false;
+  try {
+    const reg = swReg || await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) {
+      await deleteDoc(doc(db, "push", await pushDocId(sub))).catch(() => {});
+      await sub.unsubscribe().catch(() => {});
+    }
+  } catch (_) {}
+}
+
+// Asks the Worker to notify the partner's phone.
+async function callPushServer(data) {
+  const token = await me.getIdToken();
+  const res = await fetch(PUSH_URL, { method: "POST", keepalive: true, body: JSON.stringify({ ...data, token }) });
+  return res.json();
+}
+
+function pushToPartner(isi, opts = {}) {
+  if (!me || !PUSH_URL || isNotifyUser()) return;      // only messages to her trigger a push
   const sender = (me.displayName || "").trim().split(" ")[0] || "Al-Nur";
-  fetch("https://ntfy.sh/", {
-    method: "POST",
-    keepalive: true,
-    body: JSON.stringify({
-      topic: NTFY_TOPIC,
-      title: opts.title || sender,
-      message,
-      tags: opts.tags || ["speech_balloon"],
-      priority: opts.priority || 4,
-      click: SITE_URL
-    })
-  }).catch(() => {});
+  callPushServer({ judul: opts.judul || sender, isi: isi.slice(0, 150), ...(opts.telepon ? { telepon: 1 } : {}) }).catch(() => {});
 }
 
 // =====================================================================
@@ -1532,7 +1577,6 @@ if ("serviceWorker" in navigator) {
 // Show the "Turn on" bar for the notified account until permission is granted.
 function refreshNotifyBar() {
   const bar = $("notifyBar");
-  if (NTFY_TOPIC && (me?.email || "").toLowerCase() === NTFY_FOR) { bar.hidden = true; return; }
   if (!isNotifyUser() || !("Notification" in window)) {
     bar.hidden = true;
     if (isNotifyUser() && !("Notification" in window)) {
@@ -1542,7 +1586,7 @@ function refreshNotifyBar() {
     }
     return;
   }
-  if (Notification.permission === "granted") { bar.hidden = true; return; }
+  if (Notification.permission === "granted" && (pushOn || !pushSupported())) { bar.hidden = true; return; }
   bar.hidden = false;
   $("notifyBtn").hidden = Notification.permission === "denied";
   $("notifyText").textContent = Notification.permission === "denied"
@@ -1551,14 +1595,22 @@ function refreshNotifyBar() {
 }
 
 $("notifyBtn").addEventListener("click", async () => {
-  try { await Notification.requestPermission(); } catch (_) {}
+  setNotice("");
+  try { await setupPush(true); }
+  catch (err) { setNotice(`could not turn on notifications: ${err.message || err.name}`); }
   refreshNotifyBar();
-  if (Notification.permission === "granted") showSystemNotification(true);
+  if (pushOn) {
+    // Test the whole path: Worker -> push service -> this phone.
+    try {
+      const h = await callPushServer({ tes: 1, judul: "Al-Nur", isi: "Notifikasi sudah aktif ✓" });
+      if (!(h.hasil || []).some((s) => s >= 200 && s < 300)) setNotice(`test notification failed: ${JSON.stringify(h)}`);
+    } catch (_) { setNotice("push server unreachable: check PUSH_URL and the Cloudflare Worker."); }
+  } else if (Notification.permission === "granted") showSystemNotification(true);
 });
 
 async function showSystemNotification(isTest = false) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  if (NTFY_TOPIC && !isTest) return;   // the ntfy app shows it instead
+  if (pushOn && !isTest) return;       // the push notification shows it instead
   const options = {
     body: isTest ? "Notifications are on." : "",
     icon: "icon-192.png",
@@ -1682,7 +1734,7 @@ function stopRing() {
 
 async function showCallNotification(name) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  if (NTFY_TOPIC) return;              // the ntfy app shows it instead
+  if (pushOn) return;                  // the push notification shows it instead
   const options = {
     body: `${name} is calling…`,
     icon: "icon-192.png",
@@ -1851,10 +1903,9 @@ async function startCall() {
   if (call !== c) { updateDoc(ref, { status: "ended" }).catch(() => {}); return; }
 
   watchCall(c);
-  pushToNtfy("📞 Panggilan suara masuk, buka Al-Nur sekarang", {
-    title: `${(me.displayName || "").trim().split(" ")[0] || "Al-Nur"} menelepon`,
-    tags: ["telephone_receiver"],
-    priority: 5
+  pushToPartner("📞 Panggilan suara masuk. Buka Al-Nur untuk menjawab.", {
+    judul: `${(me.displayName || "").trim().split(" ")[0] || "Al-Nur"} menelepon`,
+    telepon: true
   });
   startRing("outgoing");
   ringTimer = setTimeout(() => {
@@ -2143,7 +2194,7 @@ $("composer").addEventListener("submit", async (e) => {
       hearts: [],
       ...replyFields
     });
-    pushToNtfy("💬 Pesan baru");
+    pushToPartner(text);
   } catch (err) {
     input.value = text; autoGrow();
     if (replyFields.replyTo) { replyingTo = replyFields.replyTo; paintReplyBar(); }
